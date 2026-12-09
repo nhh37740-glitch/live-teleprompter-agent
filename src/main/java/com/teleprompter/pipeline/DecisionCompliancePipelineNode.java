@@ -132,6 +132,8 @@ public class DecisionCompliancePipelineNode {
             return;
         }
 
+        Long previousSeq = readLatestSeq(eventId.roomId());
+        boolean updatedSeq = false;
         try {
             DraftPrompt draft = promptGenerator.generate(selected);
             ComplianceResult compliance = complianceGuard.check(draft.suggestedScript());
@@ -150,6 +152,8 @@ public class DecisionCompliancePipelineNode {
                     hitBannedWords = words;
                 }
             }
+
+            updatedSeq = updateLatestSeq(eventId.roomId(), eventId.seq(), previousSeq);
 
             PromptHistoryRecord historyRecord =
                     new PromptHistoryRecord(
@@ -178,10 +182,12 @@ public class DecisionCompliancePipelineNode {
                             Instant.now());
             EventEnvelope<PromptOutPayload> outEnvelope = new EventEnvelope<>(eventId, outPayload);
             publisher.publish(KafkaTopics.LIVE_PROMPT_OUT, outEnvelope);
-            updateLatestSeq(eventId.roomId(), eventId.seq());
             redisTemplate.delete(joinKey);
         } catch (RuntimeException ex) {
             redisTemplate.delete(cooldownKey);
+            if (updatedSeq) {
+                restoreLatestSeq(eventId.roomId(), previousSeq);
+            }
             throw ex;
         }
     }
@@ -221,10 +227,20 @@ public class DecisionCompliancePipelineNode {
         }
     }
 
-    private void updateLatestSeq(String roomId, long seq) {
-        Long current = readLatestSeq(roomId);
+    private boolean updateLatestSeq(String roomId, long seq, Long current) {
         if (current == null || seq > current) {
             redisTemplate.opsForValue().set(RedisKeys.latestSeq(roomId), String.valueOf(seq));
+            return true;
+        }
+        return false;
+    }
+
+    private void restoreLatestSeq(String roomId, Long previousSeq) {
+        String key = RedisKeys.latestSeq(roomId);
+        if (previousSeq == null) {
+            redisTemplate.delete(key);
+        } else {
+            redisTemplate.opsForValue().set(key, String.valueOf(previousSeq));
         }
     }
 }
