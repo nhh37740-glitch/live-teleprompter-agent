@@ -114,9 +114,7 @@ public class RuleBasedInteractionAnalyzer implements InteractionAnalyzer {
     }
 
     private static String normalizeQuestion(String message) {
-        return message.trim()
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[?？!！。，,\\s]+", "");
+        return message.trim().toLowerCase(Locale.ROOT).replaceAll("[?？!！。，,\\s]+", "");
     }
 
     private static final class QuestionCounter {

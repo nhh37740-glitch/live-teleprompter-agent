@@ -15,8 +15,7 @@ public class PriorityDecisionHub implements DecisionHub {
             Comparator.comparingInt((LiveAdvice advice) -> priorityRank(advice.priority()))
                     .reversed()
                     .thenComparing(
-                            Comparator.comparingInt(
-                                            (LiveAdvice advice) -> advice.score().value())
+                            Comparator.comparingInt((LiveAdvice advice) -> advice.score().value())
                                     .reversed())
                     .thenComparingInt(advice -> sourceRank(advice.source()));
 
