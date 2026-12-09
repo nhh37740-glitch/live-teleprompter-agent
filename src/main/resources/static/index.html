@@ -24,7 +24,7 @@
             background-color: #09090b;
             background-image:
                 radial-gradient(ellipse 80% 40% at 50% -10%, rgba(16, 185, 129, 0.08), transparent),
-                radial-gradient(ellipse 60% 35% at 85% 0%, rgba(99, 102, 241, 0.07), transparent);
+                radial-gradient(ellipse 60% 35% at 15% 0%, rgba(99, 102, 241, 0.08), transparent);
         }
 
         ::-webkit-scrollbar {
@@ -43,7 +43,7 @@
         }
 
         input[type="range"] {
-            accent-color: #10b981;
+            accent-color: #6366f1;
         }
 
         @keyframes promptReveal {
@@ -57,13 +57,13 @@
             }
         }
         .prompt-reveal {
-            animation: promptReveal 260ms cubic-bezier(0.16, 1, 0.3, 1);
+            animation: promptReveal 240ms cubic-bezier(0.16, 1, 0.3, 1);
         }
 
         @keyframes chatIn {
             0% {
                 opacity: 0;
-                transform: translateY(6px);
+                transform: translateY(-4px);
             }
             100% {
                 opacity: 1;
@@ -93,7 +93,7 @@
 
     <!-- Top Navigation Bar -->
     <header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
-        <div class="max-w-[1720px] mx-auto px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
+        <div class="max-w-[1760px] mx-auto px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
             <!-- Brand -->
             <div class="flex items-center gap-3">
                 <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500/20 to-indigo-500/20 border border-zinc-700/80 flex items-center justify-center shadow-inner">
@@ -112,7 +112,7 @@
                         </span>
                     </div>
                     <p class="text-[11px] text-zinc-500 hidden md:block">
-                        动态直播状态模拟 · 30s 弹幕词频热力 · Kafka / Redis / SSE / Actuator
+                        左侧：前端 3 分钟直播模拟输入 · 中右：后端 Kafka / InteractionAnalyzer / Qwen / 合规 / Actuator 真实输出
                     </p>
                 </div>
             </div>
@@ -131,7 +131,7 @@
 
                 <!-- Overall 3-Minute Live Clock -->
                 <div class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-zinc-900/90 border border-zinc-800 text-[11px] font-mono text-zinc-200 tabular-nums">
-                    <i data-lucide="timer" class="w-3.5 h-3.5 text-emerald-400"></i>
+                    <i data-lucide="timer" class="w-3.5 h-3.5 text-indigo-400"></i>
                     <span id="totalClockText">00:00</span>
                     <span class="text-zinc-600">/</span>
                     <span class="text-zinc-500">03:00</span>
@@ -148,7 +148,7 @@
                 <button
                     id="resetSimBtn"
                     type="button"
-                    title="重置阶段时长、弹幕窗口与剧本进度"
+                    title="重置回 00:00 开场预热并清空弹幕窗"
                     class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 transition-colors cursor-pointer"
                 >
                     <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-zinc-400"></i>
@@ -171,13 +171,12 @@
                     />
                 </div>
 
-                <!-- Breathing SSE Status Pill -->
+                <!-- SSE Status Pill (calm steady dot when connected) -->
                 <div
                     id="sseStatusBadge"
                     class="inline-flex items-center gap-2 h-9 px-3 rounded-lg bg-zinc-900/90 border border-zinc-800 text-xs font-medium text-zinc-300"
                 >
                     <span class="relative flex h-2.5 w-2.5">
-                        <span id="ssePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                         <span id="sseDot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400"></span>
                     </span>
                     <span id="sseStatusText">连接中</span>
@@ -196,81 +195,89 @@
         </div>
     </header>
 
-    <!-- Main 3-Column Broadcast Grid -->
-    <main class="flex-1 max-w-[1720px] w-full mx-auto p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+    <!-- Main 3-Column Broadcast Grid: Left = 100% Frontend Simulator | Center + Right = 100% Real Backend Output -->
+    <main class="flex-1 max-w-[1760px] w-full mx-auto p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
 
-        <!-- LEFT COLUMN (4 cols): Dynamic Live State & 30s Danmaku Keyword Monitor -->
+        <!-- ============================================================ -->
+        <!-- LEFT COLUMN (4 cols): 100% FRONTEND SIMULATED INPUT          -->
+        <!-- ============================================================ -->
         <section class="lg:col-span-4 flex flex-col gap-3.5 min-h-0">
+            <!-- Zone Banner: Frontend Mock Simulator -->
+            <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-indigo-500/10 border border-indigo-500/25">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+                    <span class="text-xs font-semibold text-indigo-200">前端模拟输入区</span>
+                    <span class="text-[10px] font-mono text-indigo-300/75">FRONTEND SIMULATOR</span>
+                </div>
+                <span class="text-[10px] text-indigo-300/80">构造直播状态与观众弹幕</span>
+            </div>
 
-            <!-- Card 1: Live Broadcast State Panel -->
-            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3.5 backdrop-blur-sm">
+            <!-- Card 1: Simulated Live Room State -->
+            <div class="bg-zinc-900/80 border border-indigo-500/20 rounded-xl p-4 flex flex-col gap-3.5 backdrop-blur-sm">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-emerald-400"></i>
-                        <h2 class="text-sm font-semibold text-zinc-100">实时直播 State 观测台</h2>
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">模拟直播间状态</h2>
                     </div>
-                    <span id="actStatusPill" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-400 truncate max-w-[190px]">
-                        手动操控模式
+                    <span id="actStatusPill" class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-500/25 text-indigo-200 truncate max-w-[180px]">
+                        就绪 · 3 分钟排期
                     </span>
                 </div>
 
                 <!-- 4-Stage Interactive Stepper -->
-                <div>
-                    <div class="grid grid-cols-4 gap-1.5" id="stageStepper">
-                        <button type="button" data-stage="WARM_UP" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
-                            <div>开场预热</div>
-                            <div class="text-[9px] font-mono opacity-60">0:00-0:30</div>
-                        </button>
-                        <button type="button" data-stage="PRODUCT_PITCH" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
-                            <div>产品讲解</div>
-                            <div class="text-[9px] font-mono opacity-60">0:30-1:40</div>
-                        </button>
-                        <button type="button" data-stage="CLOSING_SALE" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
-                            <div>福利促单</div>
-                            <div class="text-[9px] font-mono opacity-60">1:40-2:30</div>
-                        </button>
-                        <button type="button" data-stage="WRAP_UP" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
-                            <div>收尾答疑</div>
-                            <div class="text-[9px] font-mono opacity-60">2:30-3:00</div>
-                        </button>
-                    </div>
+                <div class="grid grid-cols-4 gap-1.5" id="stageStepper">
+                    <button type="button" data-stage="WARM_UP" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
+                        <div>开场预热</div>
+                        <div class="text-[9px] font-mono opacity-60">0:00-0:30</div>
+                    </button>
+                    <button type="button" data-stage="PRODUCT_PITCH" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
+                        <div>产品讲解</div>
+                        <div class="text-[9px] font-mono opacity-60">0:30-1:40</div>
+                    </button>
+                    <button type="button" data-stage="CLOSING_SALE" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
+                        <div>福利促单</div>
+                        <div class="text-[9px] font-mono opacity-60">1:40-2:30</div>
+                    </button>
+                    <button type="button" data-stage="WRAP_UP" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
+                        <div>收尾答疑</div>
+                        <div class="text-[9px] font-mono opacity-60">2:30-3:00</div>
+                    </button>
                 </div>
 
-                <!-- Elapsed / Planned Stage Progress Bar with 85% Switch Threshold -->
+                <!-- Stage Progress Bar with 85% Switch Threshold -->
                 <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5 space-y-2">
                     <div class="flex items-center justify-between text-[11px]">
                         <span class="text-zinc-400 flex items-center gap-1.5">
                             <i data-lucide="clock" class="w-3.5 h-3.5 text-zinc-500"></i>
-                            <span>阶段进度</span>
+                            <span>当前阶段进度</span>
                             <span id="stageSwitchAlert" class="hidden px-1.5 py-0.2 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/35">
-                                达切段阈值 &ge;85%
+                                &ge;85% 切段区
                             </span>
                         </span>
                         <span class="font-mono text-zinc-200 tabular-nums">
-                            <span id="elapsedText">120</span>s / <span id="plannedText">300</span>s
-                            (<span id="progressPctText">40%</span>)
+                            <span id="elapsedText">0</span>s / <span id="plannedText">30</span>s
+                            (<span id="progressPctText">0%</span>)
                         </span>
                     </div>
                     <div class="relative h-2 w-full rounded-full bg-zinc-800 overflow-hidden">
-                        <div id="stageProgressBar" class="h-full rounded-full bg-emerald-400 transition-all duration-300" style="width: 40%"></div>
-                        <!-- 85% threshold marker -->
-                        <div class="absolute top-0 bottom-0 w-0.5 bg-amber-400/90" style="left: 85%" title="85% 切段提醒阈值"></div>
+                        <div id="stageProgressBar" class="h-full rounded-full bg-indigo-400 transition-all duration-300" style="width: 0%"></div>
+                        <div class="absolute top-0 bottom-0 w-0.5 bg-amber-400/90" style="left: 85%" title="85% 阶段切换阈值线"></div>
                     </div>
-                    <input id="elapsedSlider" type="range" min="0" max="330" step="5" value="120" class="w-full h-1.5 cursor-pointer" />
+                    <input id="elapsedSlider" type="range" min="0" max="90" step="1" value="0" class="w-full h-1.5 cursor-pointer" />
                 </div>
 
-                <!-- Product SKU Selector -->
+                <!-- Product SKU Selector (Syncs Danmaku Pool & Chips Automatically!) -->
                 <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5 space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
                         <label for="skuSelect" class="text-[11px] text-zinc-400 flex items-center gap-1.5">
                             <i data-lucide="package" class="w-3.5 h-3.5 text-indigo-400"></i>
-                            <span>当前讲解 SKU</span>
+                            <span>当前讲解商品（切品自动切弹幕库）</span>
                         </label>
-                        <span id="skuPriceTag" class="text-[11px] font-mono text-emerald-300">¥199.00 · 30ml</span>
+                        <span id="skuPriceTag" class="text-[11px] font-mono text-indigo-300">¥199.00 · 30ml</span>
                     </div>
                     <select
                         id="skuSelect"
-                        class="w-full rounded-md bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-zinc-600 cursor-pointer"
+                        class="w-full rounded-md bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500/60 cursor-pointer"
                     >
                         <option value="12345">12345 · 控油修护精华液（水杨酸/烟酰胺/透明质酸）</option>
                         <option value="12346">12346 · 氨基酸净透洁面乳（温和清洁/舒缓/保湿）</option>
@@ -279,107 +286,94 @@
                     </select>
                 </div>
 
-                <!-- Live Traffic & Conversion Controls -->
+                <!-- Simulated Traffic Metrics -->
                 <div class="grid grid-cols-3 gap-2">
-                    <!-- Online Users -->
                     <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2 space-y-1">
-                        <div class="text-[10px] text-zinc-500">在线人数</div>
-                        <div id="onlineUsersVal" class="text-sm font-semibold font-mono text-zinc-100 tabular-nums">1200</div>
-                        <input id="onlineUsersSlider" type="range" min="100" max="4000" step="50" value="1200" class="w-full h-1 cursor-pointer" />
+                        <div class="text-[10px] text-zinc-500">模拟在线人数</div>
+                        <div id="onlineUsersVal" class="text-sm font-semibold font-mono text-zinc-100 tabular-nums">520</div>
+                        <input id="onlineUsersSlider" type="range" min="100" max="4000" step="50" value="520" class="w-full h-1 cursor-pointer" />
                     </div>
 
-                    <!-- Click Trend -->
                     <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2 space-y-1">
                         <div class="flex items-center justify-between">
                             <span class="text-[10px] text-zinc-500">点击趋势</span>
-                            <span id="clickDeltaVal" class="text-[10px] font-mono text-emerald-300 tabular-nums">+18%</span>
+                            <span id="clickDeltaVal" class="text-[10px] font-mono text-indigo-300 tabular-nums">+8%</span>
                         </div>
                         <div class="grid grid-cols-3 gap-0.5 text-[10px] font-mono">
                             <button type="button" data-trend="UP" class="trend-btn py-0.5 rounded border cursor-pointer">UP</button>
                             <button type="button" data-trend="FLAT" class="trend-btn py-0.5 rounded border cursor-pointer">平</button>
                             <button type="button" data-trend="DOWN" class="trend-btn py-0.5 rounded border cursor-pointer">DN</button>
                         </div>
-                        <input id="clickDeltaSlider" type="range" min="1" max="50" step="1" value="18" class="w-full h-1 cursor-pointer" />
+                        <input id="clickDeltaSlider" type="range" min="1" max="50" step="1" value="8" class="w-full h-1 cursor-pointer" />
                     </div>
 
-                    <!-- Conversion Rate -->
                     <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2 space-y-1">
                         <div class="flex items-center justify-between">
-                            <span class="text-[10px] text-zinc-500">转化率</span>
-                            <span id="highIntentBadge" class="hidden text-[9px] font-semibold text-rose-300">高意向</span>
+                            <span class="text-[10px] text-zinc-500">模拟转化率</span>
+                            <span id="highIntentBadge" class="hidden text-[9px] font-semibold text-rose-300">&ge;20%</span>
                         </div>
-                        <div id="conversionVal" class="text-sm font-semibold font-mono text-zinc-100 tabular-nums">12%</div>
-                        <input id="conversionSlider" type="range" min="1" max="45" step="1" value="12" class="w-full h-1 cursor-pointer" />
+                        <div id="conversionVal" class="text-sm font-semibold font-mono text-zinc-100 tabular-nums">3%</div>
+                        <input id="conversionSlider" type="range" min="1" max="45" step="1" value="3" class="w-full h-1 cursor-pointer" />
                     </div>
                 </div>
             </div>
 
-            <!-- Card 2: 30s Raw Danmaku Stream + Real Backend InteractionAnalyzer Output -->
-            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3 flex-1 min-h-0 backdrop-blur-sm">
+            <!-- Card 2: Simulated 30s Audience Danmaku Input Stream -->
+            <div class="bg-zinc-900/80 border border-indigo-500/20 rounded-xl p-4 flex flex-col gap-3 flex-1 min-h-0 backdrop-blur-sm">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                        <i data-lucide="bar-chart-3" class="w-4 h-4 text-indigo-400"></i>
-                        <h2 class="text-sm font-semibold text-zinc-100">互动理解实时输出</h2>
-                        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                            InteractionAnalyzer
-                        </span>
+                        <i data-lucide="messages-square" class="w-4 h-4 text-indigo-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">模拟观众弹幕流（近 30s）</h2>
                     </div>
-                    <div class="flex items-center gap-1.5 text-[10px] font-mono">
-                        <span id="windowCountBadge" class="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300 tabular-nums">0 条/30s</span>
+                    <div class="flex items-center gap-2 text-[10px] font-mono">
+                        <span id="windowCountBadge" class="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300 tabular-nums">0 条</span>
                         <button id="clearDanmakuBtn" type="button" class="text-zinc-500 hover:text-zinc-300 cursor-pointer">清窗</button>
                     </div>
                 </div>
 
-                <!-- Authoritative Backend InteractionAnalyzer Result Panel -->
-                <div id="keywordStatsBox" class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5 space-y-2">
-                    <div class="flex items-center justify-between gap-2 text-[10px]">
-                        <span class="text-zinc-500">后端聚合结果（/stream/{room}/interaction）</span>
-                        <span id="signalSummaryText" class="font-mono text-zinc-400">等待后端分析</span>
+                <!-- Flicker-free incremental 30s danmaku stream -->
+                <div class="flex-1 flex flex-col min-h-0 space-y-1">
+                    <div class="flex items-center justify-between text-[10px] text-zinc-500 px-0.5">
+                        <span>发往后端的原始弹幕窗口</span>
+                        <span>右侧为滑出倒计时</span>
                     </div>
-                    <div id="backendSignalPills" class="flex flex-wrap gap-1.5 hidden"></div>
-                    <div id="keywordBars" class="space-y-1.5">
-                        <div class="text-[11px] text-zinc-600 text-center py-2">
-                            上报弹幕后，实时展示后端 InteractionAnalyzer 计算的 HotQuestion 频次、负面异议与高意向判定
+                    <div id="danmakuFeed" class="flex-1 min-h-[155px] max-h-[240px] overflow-y-auto rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-2.5 space-y-1.5">
+                        <div data-empty="true" class="text-[11px] text-zinc-600 text-center py-8">
+                            近 30 秒原始弹幕窗为空，可点「开始 3 分钟模拟」或下方弹幕芯片
                         </div>
                     </div>
-                    <div id="backendNegativeBox" class="hidden pt-1.5 border-t border-zinc-800/80 space-y-1">
-                        <div class="text-[10px] text-amber-400/90">后端识别负面评论（negativeComments）</div>
-                        <div id="backendNegativeList" class="flex flex-wrap gap-1"></div>
-                    </div>
                 </div>
 
-                <!-- Raw 30s Sliding Danmaku Input Stream -->
-                <div id="danmakuFeed" class="flex-1 min-h-[100px] max-h-[155px] overflow-y-auto rounded-lg bg-zinc-950/70 border border-zinc-800/80 p-2.5 space-y-1.5">
-                    <div class="text-[11px] text-zinc-600 text-center py-5">
-                        近 30 秒原始弹幕输入窗为空
-                    </div>
-                </div>
-
-                <!-- Quick Danmaku Injection Chips (dynamic per SKU) -->
+                <!-- SKU-Aware Varied Quick Danmaku Chips -->
                 <div class="space-y-2">
+                    <div class="flex items-center justify-between text-[10px] text-zinc-500">
+                        <span>快捷弹幕注入（随当前 SKU 自动切换）</span>
+                        <button id="randomBurstBtn" type="button" class="text-indigo-400 hover:text-indigo-300 cursor-pointer font-medium">
+                            + 随机刷 3 条真实弹幕
+                        </button>
+                    </div>
                     <div id="quickChipsContainer" class="flex flex-wrap gap-1.5"></div>
                     <form id="customDanmakuForm" class="flex items-center gap-1.5">
                         <input
                             id="customDanmakuInput"
                             type="text"
-                            placeholder="输入自定义弹幕回车注入 30s 窗口…"
-                            class="flex-1 h-8 rounded-lg bg-zinc-950 border border-zinc-800 focus:border-zinc-600 px-2.5 text-xs text-zinc-100 focus:outline-none"
+                            placeholder="输入任意观众弹幕回车发入 30s 窗口…"
+                            class="flex-1 h-8 rounded-lg bg-zinc-950 border border-zinc-800 focus:border-indigo-500/60 px-2.5 text-xs text-zinc-100 focus:outline-none"
                         />
                         <button
                             type="submit"
                             class="h-8 px-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-zinc-200 cursor-pointer transition-colors"
                         >
-                            + 弹幕
+                            + 发送
                         </button>
                     </form>
                 </div>
 
                 <!-- Dispatch Controls -->
-                <div class="flex items-center justify-between gap-2 pt-1 border-t border-zinc-800/80">
+                <div class="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800/80">
                     <label class="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
-                        <input id="autoDispatchToggle" type="checkbox" checked class="rounded border-zinc-700 bg-zinc-950 accent-emerald-500 cursor-pointer" />
-                        <span>自动上报</span>
-                        <span id="dispatchCountdown" class="font-mono text-[10px] text-zinc-500"></span>
+                        <input id="autoDispatchToggle" type="checkbox" checked class="rounded border-zinc-700 bg-zinc-950 accent-indigo-500 cursor-pointer" />
+                        <span>实时自动上报后端</span>
                     </label>
                     <div class="flex items-center gap-2">
                         <span class="text-[10px] font-mono text-zinc-500 hidden sm:inline">
@@ -388,10 +382,10 @@
                         <button
                             id="sendSnapshotBtn"
                             type="button"
-                            class="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-zinc-100 hover:bg-white active:bg-zinc-200 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                            class="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                         >
-                            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-                            <span>立即上报快照</span>
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                            <span>立即上报</span>
                         </button>
                     </div>
                 </div>
@@ -399,18 +393,18 @@
                 <!-- Collapsible Raw JSON Debug Drawer -->
                 <details class="rounded-lg bg-zinc-950/70 border border-zinc-800/80 text-xs">
                     <summary class="px-3 py-2 text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer select-none flex items-center justify-between">
-                        <span>展开原始快照 JSON（高级调试）</span>
+                        <span>原始请求快照 JSON（调试）</span>
                         <span class="font-mono text-[10px] text-zinc-600">POST /api/live/snapshots</span>
                     </summary>
                     <div class="p-2.5 pt-0 space-y-2">
                         <textarea
                             id="snapshotEditor"
-                            rows="9"
+                            rows="8"
                             spellcheck="false"
                             class="w-full rounded-md bg-zinc-950 border border-zinc-800 focus:border-zinc-600 focus:outline-none p-2 font-mono text-[11px] leading-relaxed text-zinc-300 resize-y"
                         ></textarea>
                         <div class="flex items-center justify-end gap-2">
-                            <button id="syncJsonBtn" type="button" class="text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer">从上方状态同步</button>
+                            <button id="syncJsonBtn" type="button" class="text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer">从模拟状态同步</button>
                             <button id="sendRawJsonBtn" type="button" class="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-100 cursor-pointer">发送此 JSON</button>
                         </div>
                     </div>
@@ -418,16 +412,27 @@
             </div>
         </section>
 
-        <!-- CENTER COLUMN (5 cols): Main Anchor Teleprompter Screen -->
-        <section class="lg:col-span-5 flex flex-col gap-4 min-h-0">
+        <!-- ============================================================ -->
+        <!-- CENTER COLUMN (4 cols): 100% BACKEND REAL TELEPROMPTER       -->
+        <!-- ============================================================ -->
+        <section class="lg:col-span-4 flex flex-col gap-3.5 min-h-0">
+            <!-- Zone Banner: Real Backend Teleprompter Output -->
+            <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span class="text-xs font-semibold text-emerald-200">后端真实输出 · 提词屏</span>
+                    <span class="text-[10px] font-mono text-emerald-300/75">SSE /stream/{room}</span>
+                </div>
+                <span class="text-[10px] text-emerald-300/80">Qwen + 合规审核产出</span>
+            </div>
+
             <!-- Hero Teleprompter Card -->
             <div
                 id="heroPromptCard"
-                class="relative overflow-hidden bg-zinc-900/80 border border-zinc-800 rounded-xl p-5 sm:p-6 flex flex-col justify-between min-h-[300px] backdrop-blur-sm"
+                class="relative overflow-hidden bg-zinc-900/80 border border-emerald-500/20 rounded-xl p-5 sm:p-6 flex flex-col justify-between min-h-[300px] backdrop-blur-sm"
             >
-                <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent"></div>
+                <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/60 to-transparent"></div>
 
-                <!-- Card Header -->
                 <div class="flex items-center justify-between gap-2 mb-4">
                     <div class="flex items-center gap-2">
                         <i data-lucide="monitor-play" class="w-4 h-4 text-emerald-400"></i>
@@ -442,25 +447,23 @@
                     </div>
                 </div>
 
-                <!-- Large High-Contrast Script Display -->
-                <div id="heroContent" class="flex-1 flex flex-col justify-center py-3">
+                <div id="heroContent" class="flex-1 flex flex-col justify-center py-2">
                     <div id="heroEmptyState" class="text-center py-8">
                         <div class="w-11 h-11 rounded-xl bg-zinc-950 border border-zinc-800 mx-auto mb-3 flex items-center justify-center">
                             <i data-lucide="sparkles" class="w-5 h-5 text-zinc-600"></i>
                         </div>
-                        <p class="text-sm font-medium text-zinc-400">等待实时提词推送…</p>
+                        <p class="text-sm font-medium text-zinc-400">等待后端实时提词推送…</p>
                         <p class="text-xs text-zinc-600 mt-1">
-                            点击顶栏「开始动态演示」或连点左侧弹幕芯片触发实时提词
+                            开启「开始 3 分钟模拟」或左侧注入弹幕，后端仲裁后推送至此
                         </p>
                     </div>
 
                     <div id="heroScriptWrapper" class="hidden space-y-5">
                         <p
                             id="heroFinalScript"
-                            class="text-2xl sm:text-[28px] font-semibold leading-[1.55] tracking-tight text-zinc-50"
+                            class="text-xl sm:text-2xl font-semibold leading-[1.6] tracking-tight text-zinc-50"
                         ></p>
 
-                        <!-- Action Advice Capsule -->
                         <div class="inline-flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-200 max-w-full">
                             <span class="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 shrink-0">
                                 <i data-lucide="clapperboard" class="w-3 h-3"></i>
@@ -474,12 +477,12 @@
                 </div>
             </div>
 
-            <!-- Scrollable Prompt History Timeline -->
-            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col flex-1 min-h-[280px] max-h-[520px] backdrop-blur-sm">
+            <!-- Scrollable Backend Prompt History Timeline -->
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col flex-1 min-h-[280px] max-h-[540px] backdrop-blur-sm">
                 <div class="flex items-center justify-between mb-3">
                     <div class="flex items-center gap-2">
-                        <i data-lucide="history" class="w-4 h-4 text-zinc-400"></i>
-                        <h3 class="text-sm font-semibold text-zinc-100">提词时间轴</h3>
+                        <i data-lucide="history" class="w-4 h-4 text-emerald-400/80"></i>
+                        <h3 class="text-sm font-semibold text-zinc-100">后端历史提词记录</h3>
                         <span
                             id="historyCountBadge"
                             class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-400"
@@ -496,16 +499,63 @@
 
                 <div id="historyTimeline" class="flex-1 overflow-y-auto space-y-2.5 pr-1">
                     <div class="h-full flex items-center justify-center text-xs text-zinc-600 py-10">
-                        暂无历史提词记录
+                        暂无后端提词推送记录
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- RIGHT COLUMN (3 cols): Compliance Inspector + Live Actuator Metrics -->
-        <section class="lg:col-span-3 flex flex-col gap-4 min-h-0">
-            <!-- Top Half: Compliance Inspector -->
-            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3.5 backdrop-blur-sm">
+        <!-- ============================================================ -->
+        <!-- RIGHT COLUMN (4 cols): 100% BACKEND ANALYSIS & OBSERVABILITY -->
+        <!-- ============================================================ -->
+        <section class="lg:col-span-4 flex flex-col gap-3.5 min-h-0">
+            <!-- Zone Banner: Real Backend Analysis & Metrics -->
+            <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span class="text-xs font-semibold text-emerald-200">后端真实分析与监控</span>
+                    <span class="text-[10px] font-mono text-emerald-300/75">BACKEND OBSERVABILITY</span>
+                </div>
+                <span class="text-[10px] text-emerald-300/80">全量源自 Java 后端</span>
+            </div>
+
+            <!-- Card 1: Real Backend InteractionAnalyzer Output -->
+            <div class="bg-zinc-900/80 border border-emerald-500/20 rounded-xl p-4 flex flex-col gap-3 backdrop-blur-sm">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">互动理解实时聚合</h2>
+                    </div>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        后端 InteractionAnalyzer
+                    </span>
+                </div>
+
+                <!-- Authoritative backend observed stage & SKU -->
+                <div class="flex items-center justify-between gap-2 rounded-lg bg-zinc-950/90 border border-zinc-800/80 px-2.5 py-1.5 text-[11px]">
+                    <span class="text-zinc-500">后端观测状态</span>
+                    <span id="signalSummaryText" class="font-mono text-emerald-300 truncate">等待后端分析推送…</span>
+                </div>
+
+                <!-- Authoritative backend signal pills -->
+                <div id="backendSignalPills" class="flex flex-wrap gap-1.5 hidden"></div>
+
+                <!-- Authoritative Java HotQuestion(text, count) bars -->
+                <div id="keywordBars" class="rounded-lg bg-zinc-950/90 border border-zinc-800/80 p-2.5 space-y-2">
+                    <div class="text-[11px] text-zinc-600 text-center py-2">
+                        订阅 <span class="font-mono">/api/live/stream/{room}/interaction</span>，实时展示后端聚合的高频问题次数
+                    </div>
+                </div>
+
+                <!-- Authoritative Java negativeComments -->
+                <div id="backendNegativeBox" class="hidden rounded-lg bg-amber-500/10 border border-amber-500/25 p-2.5 space-y-1.5">
+                    <div class="text-[10px] font-medium text-amber-300">后端识别负面评论（negativeComments）</div>
+                    <div id="backendNegativeList" class="flex flex-wrap gap-1"></div>
+                </div>
+            </div>
+
+            <!-- Card 2: Real Backend Compliance Inspector -->
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3 backdrop-blur-sm">
                 <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2">
                         <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
@@ -516,7 +566,6 @@
                     </span>
                 </div>
 
-                <!-- Hit Banned Words Area -->
                 <div id="bannedWordsBox" class="hidden rounded-lg bg-amber-500/10 border border-amber-500/25 p-2.5">
                     <div class="flex items-center gap-1.5 text-[11px] font-medium text-amber-300 mb-1.5">
                         <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
@@ -525,67 +574,59 @@
                     <div id="bannedWordsList" class="flex flex-wrap gap-1.5"></div>
                 </div>
 
-                <!-- Trigger Reason -->
-                <div class="rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-3">
-                    <div class="text-[11px] text-zinc-500 mb-1">触发原因</div>
-                    <div id="inspectTriggerReason" class="text-xs text-zinc-200 leading-relaxed">
-                        --
-                    </div>
+                <div class="rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-2.5">
+                    <div class="text-[10px] text-zinc-500 mb-1">触发原因（后端决策仲裁）</div>
+                    <div id="inspectTriggerReason" class="text-xs text-zinc-200 leading-relaxed">--</div>
                 </div>
 
-                <!-- Event Metadata -->
                 <div class="grid grid-cols-2 gap-2">
-                    <div class="rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-2.5 min-w-0">
-                        <div class="text-[10px] uppercase tracking-wider text-zinc-500 mb-0.5">eventId</div>
+                    <div class="rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-2 min-w-0">
+                        <div class="text-[10px] uppercase tracking-wider text-zinc-500">eventId</div>
                         <div id="inspectEventId" class="text-[11px] font-mono text-zinc-300 truncate" title="--">--</div>
                     </div>
-                    <div class="rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-2.5">
-                        <div class="text-[10px] uppercase tracking-wider text-zinc-500 mb-0.5">seq</div>
+                    <div class="rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-2">
+                        <div class="text-[10px] uppercase tracking-wider text-zinc-500">seq</div>
                         <div id="inspectSeq" class="text-xs font-mono font-semibold text-zinc-200 tabular-nums">--</div>
                     </div>
                 </div>
             </div>
 
-            <!-- Bottom Half: Live Actuator Metrics Panel -->
-            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3.5 flex-1 backdrop-blur-sm">
+            <!-- Card 3: Real Backend Actuator Metrics -->
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3 flex-1 backdrop-blur-sm">
                 <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2">
-                        <i data-lucide="activity" class="w-4 h-4 text-indigo-400"></i>
-                        <h2 class="text-sm font-semibold text-zinc-100">实时监控面板</h2>
+                        <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">实时运行指标</h2>
                     </div>
                     <div class="flex items-center gap-1.5 text-[10px] font-mono text-zinc-500">
                         <span id="metricsPollDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                        <span id="metricsLastUpdated">3s 轮询</span>
+                        <span id="metricsLastUpdated">Actuator 3s</span>
                     </div>
                 </div>
 
-                <!-- Counter KPI Cards -->
                 <div class="grid grid-cols-2 gap-2">
-                    <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-3">
-                        <div class="flex items-center justify-between text-[11px] text-zinc-500 mb-1">
+                    <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5">
+                        <div class="flex items-center justify-between text-[11px] text-zinc-500 mb-0.5">
                             <span>违禁词拦截</span>
                             <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-400/80"></i>
                         </div>
-                        <div id="metricComplianceReplaced" class="text-xl font-semibold font-mono text-amber-300 tabular-nums">--</div>
-                        <div class="text-[10px] text-zinc-600 mt-0.5 truncate">replaced.count</div>
+                        <div id="metricComplianceReplaced" class="text-lg font-semibold font-mono text-amber-300 tabular-nums">--</div>
                     </div>
 
-                    <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-3">
-                        <div class="flex items-center justify-between text-[11px] text-zinc-500 mb-1">
+                    <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5">
+                        <div class="flex items-center justify-between text-[11px] text-zinc-500 mb-0.5">
                             <span>LLM 降级次数</span>
                             <i data-lucide="cpu" class="w-3.5 h-3.5 text-rose-400/80"></i>
                         </div>
-                        <div id="metricLlmFallback" class="text-xl font-semibold font-mono text-rose-300 tabular-nums">--</div>
-                        <div class="text-[10px] text-zinc-600 mt-0.5 truncate">fallback.count</div>
+                        <div id="metricLlmFallback" class="text-lg font-semibold font-mono text-rose-300 tabular-nums">--</div>
                     </div>
                 </div>
 
-                <!-- Node Average Latency Cards -->
                 <div class="flex-1 flex flex-col">
-                    <div class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 mb-2">
-                        各节点平均耗时 (ms)
+                    <div class="text-[10px] font-medium uppercase tracking-wider text-zinc-500 mb-1.5">
+                        各节点平均耗时 (ms · /actuator/metrics)
                     </div>
-                    <div id="nodeLatencyGrid" class="grid grid-cols-2 gap-2"></div>
+                    <div id="nodeLatencyGrid" class="grid grid-cols-3 gap-1.5"></div>
                 </div>
             </div>
         </section>
@@ -609,31 +650,6 @@
                 { stage: 'WRAP_UP', label: '收尾答疑', startSec: 150, endSec: 180, plannedSeconds: 30 }
             ];
 
-            // 3-minute (180s) simulated live audience & traffic timeline
-            const LIVE_TIMELINE_EVENTS = [
-                { atSec: 2, note: '开场进人', messages: ['主播晚上好！'], onlineUsers: 520, trend: 'UP', delta: 0.08, conv: 0.03, dispatch: true },
-                { atSec: 10, note: '预热互动', messages: ['今天讲什么好物呀？', '先点个关注'], onlineUsers: 680, trend: 'UP', delta: 0.10, conv: 0.04, dispatch: true },
-                { atSec: 20, note: '预热升温', messages: ['主播今天衣服真好看', '准备看精华液'], onlineUsers: 820, trend: 'UP', delta: 0.12, conv: 0.05, dispatch: true },
-                { atSec: 26, note: '预热临近 85%', messages: ['快开始讲产品吧'], onlineUsers: 960, trend: 'UP', delta: 0.14, conv: 0.06, dispatch: true },
-
-                { atSec: 32, note: '进入产品讲解', clearWindow: true, messages: ['油皮能用吗？'], onlineUsers: 1180, trend: 'UP', delta: 0.16, conv: 0.10, dispatch: true },
-                { atSec: 38, note: '油皮提问升温', messages: ['油皮能用吗？'], onlineUsers: 1260, trend: 'UP', delta: 0.18, conv: 0.11, dispatch: true },
-                { atSec: 44, note: '油皮高频刷屏', messages: ['油皮能用吗？', '夏天会油腻吗？'], onlineUsers: 1380, trend: 'UP', delta: 0.19, conv: 0.12, dispatch: true },
-
-                { atSec: 58, note: '出现价格吐槽', clearWindow: true, messages: ['价格太贵了'], onlineUsers: 980, trend: 'DOWN', delta: 0.12, conv: 0.06, dispatch: true },
-                { atSec: 65, note: '价格异议集中', messages: ['199有点贵', '太贵了不划算'], onlineUsers: 860, trend: 'DOWN', delta: 0.15, conv: 0.05, dispatch: true },
-
-                { atSec: 80, note: '催上链接升温', clearWindow: true, messages: ['上链接', '怎么买？'], onlineUsers: 1850, trend: 'UP', delta: 0.28, conv: 0.22, dispatch: true },
-                { atSec: 88, note: '高意向刷屏促单', messages: ['快上链接', '马上拍两瓶'], onlineUsers: 2200, trend: 'UP', delta: 0.35, conv: 0.28, dispatch: true },
-
-                { atSec: 104, note: '福利促单开抢', clearWindow: true, messages: ['已拍两瓶！', '快上链接！'], onlineUsers: 2100, trend: 'UP', delta: 0.24, conv: 0.26, dispatch: true },
-                { atSec: 122, note: '促单热卖中', messages: ['还有库存吗？', '什么时候发货？'], onlineUsers: 1920, trend: 'UP', delta: 0.15, conv: 0.21, dispatch: true },
-                { atSec: 144, note: '促单达 85% 切段线', messages: ['抢到了好开心'], onlineUsers: 1580, trend: 'FLAT', delta: 0.0, conv: 0.14, dispatch: true },
-
-                { atSec: 154, note: '进入收尾答疑', clearWindow: true, messages: ['早晚都可以用吗？', '敏感肌能用吗？'], onlineUsers: 1020, trend: 'FLAT', delta: 0.0, conv: 0.09, dispatch: true },
-                { atSec: 170, note: '本场即将结束', messages: ['明天还播吗？', '主播辛苦啦'], onlineUsers: 760, trend: 'DOWN', delta: 0.08, conv: 0.05, dispatch: true }
-            ];
-
             const NODES = [
                 { key: 'interaction', label: 'interaction' },
                 { key: 'sellingpoint', label: 'sellingpoint' },
@@ -643,6 +659,13 @@
                 { key: 'compliance', label: 'compliance' }
             ];
 
+            const VIEWER_NAMES = [
+                '小橘子', '熬夜冠军', '理性种草机', '爱吃草莓的猫', '通勤打工人',
+                '精致猪猪', '奶茶加三分糖', '干饭第一名', '极客老王', '晴天娃娃',
+                '晚风吹过', '省钱小能手', '不熬夜星人', '今天也想买'
+            ];
+
+            // Rich, authentic per-SKU danmaku libraries across 7 real live-commerce categories
             const PRODUCTS = {
                 '12345': {
                     skuId: '12345',
@@ -651,9 +674,40 @@
                     price: '¥199.00',
                     chips: [
                         { text: '油皮能用吗？', tag: '卖点', color: 'emerald' },
+                        { text: '水杨酸会不会刺激皮肤？', tag: '成分', color: 'indigo' },
                         { text: '价格太贵了', tag: '异议', color: 'amber' },
                         { text: '快上链接！', tag: '促单', color: 'rose' },
+                        { text: '48小时内能发货吗？', tag: '售后', color: 'zinc' },
                         { text: '主播今天衣服真好看', tag: '闲聊', color: 'sky' }
+                    ],
+                    ambientPool: [
+                        '油皮能用吗？', '夏天T区出油多用这款清爽吗？', '水杨酸会不会刺激皮肤？',
+                        '烟酰胺和透明质酸搭配会搓泥吗？', '价格太贵了', '199有点贵，有赠品小样吗？',
+                        '快上链接！', '怎么买？一号链接在哪里', '已拍两瓶求快点发货！',
+                        '48小时内能发顺丰吗？', '敏感肌需要先建立耐受吗？', '主播今天妆容好好看'
+                    ],
+                    timeline: [
+                        { atSec: 2, note: '开场进人', messages: ['刚进直播间，主播晚上好呀！', '油痘肌蹲了好久终于开播了'], onlineUsers: 540, trend: 'UP', delta: 0.08, conv: 0.03 },
+                        { atSec: 11, note: '预热互动', messages: ['今天主打控油精华液吗？', '先点个关注占座'], onlineUsers: 710, trend: 'UP', delta: 0.11, conv: 0.04 },
+                        { atSec: 21, note: '预热闲聊', messages: ['主播今天衣服真好看', '准备看控油修护精华液'], onlineUsers: 850, trend: 'UP', delta: 0.13, conv: 0.05 },
+                        { atSec: 26, note: '预热临近 85%', messages: ['快开始讲控油精华吧！'], onlineUsers: 980, trend: 'UP', delta: 0.15, conv: 0.06 },
+
+                        { atSec: 33, note: '讲解开始', clearWindow: true, messages: ['油皮能用吗？', '水杨酸会不会刺激皮肤？'], onlineUsers: 1180, trend: 'UP', delta: 0.16, conv: 0.10 },
+                        { atSec: 39, note: '卖点追问升温', messages: ['油皮能用吗？', 'T区出油多上脸清爽吗？'], onlineUsers: 1290, trend: 'UP', delta: 0.18, conv: 0.11 },
+                        { atSec: 45, note: '油皮高频刷屏', messages: ['油皮能用吗？', '烟酰胺会搓泥吗？'], onlineUsers: 1420, trend: 'UP', delta: 0.19, conv: 0.12 },
+
+                        { atSec: 58, note: '价格吐槽出现', clearWindow: true, messages: ['30ml卖199价格太贵了', '学生党觉得有点小贵'], onlineUsers: 1020, trend: 'DOWN', delta: 0.12, conv: 0.06 },
+                        { atSec: 65, note: '价格异议集中', messages: ['199有点贵，有没有小样送？', '太贵了不划算'], onlineUsers: 890, trend: 'DOWN', delta: 0.15, conv: 0.05 },
+
+                        { atSec: 79, note: '催上链接升温', clearWindow: true, messages: ['上链接', '怎么买？一号链接在哪里'], onlineUsers: 1860, trend: 'UP', delta: 0.28, conv: 0.22 },
+                        { atSec: 87, note: '高意向刷屏促单', messages: ['快上链接！', '马上拍两瓶囤着'], onlineUsers: 2240, trend: 'UP', delta: 0.35, conv: 0.28 },
+
+                        { atSec: 104, note: '福利促单开抢', clearWindow: true, messages: ['已拍两瓶，求快点发货！', '快上链接！'], onlineUsers: 2120, trend: 'UP', delta: 0.24, conv: 0.26 },
+                        { atSec: 122, note: '库存与发货咨询', messages: ['还有库存吗别断货啊', '48小时内能发顺丰吗？', '有运费险吗？'], onlineUsers: 1940, trend: 'UP', delta: 0.15, conv: 0.21 },
+                        { atSec: 144, note: '促单达 85% 切段线', messages: ['刚抢到一单好划算！'], onlineUsers: 1580, trend: 'FLAT', delta: 0.0, conv: 0.14 },
+
+                        { atSec: 154, note: '收尾用法答疑', clearWindow: true, messages: ['早晚都可以用吗？', '开封后保质期多久？', '敏感肌先建立耐受吗？'], onlineUsers: 1040, trend: 'FLAT', delta: 0.0, conv: 0.09 },
+                        { atSec: 170, note: '本场即将结束', messages: ['明天几点开播呀', '主播辛苦啦拜拜'], onlineUsers: 760, trend: 'DOWN', delta: 0.08, conv: 0.05 }
                     ]
                 },
                 '12346': {
@@ -663,9 +717,39 @@
                     price: '¥79.00',
                     chips: [
                         { text: '敏感肌能用吗？', tag: '卖点', color: 'emerald' },
-                        { text: '洗完会紧绷吗？', tag: '卖点', color: 'emerald' },
+                        { text: '洗完会紧绷拔干吗？', tag: '体验', color: 'indigo' },
+                        { text: '价格太贵了', tag: '异议', color: 'amber' },
                         { text: '快上链接！', tag: '促单', color: 'rose' },
-                        { text: '背景音乐叫什么？', tag: '闲聊', color: 'sky' }
+                        { text: '卸得了防晒吗？', tag: '用法', color: 'zinc' },
+                        { text: '背景音乐叫什么名字？', tag: '闲聊', color: 'sky' }
+                    ],
+                    ambientPool: [
+                        '敏感肌能用吗？', '洗完会紧绷拔干吗？', '泡沫绵密吗好冲洗吗？',
+                        '是纯氨基酸不含皂基吗？', '79价格太贵了', '买两支有没有赠品起泡网？',
+                        '快上链接！', '怎么买？马上拍两支', '已下单两支和室友拼！',
+                        '卸得了日常防晒吗？', '男生大油皮能洗干净吗？', '背景音乐叫什么名字？'
+                    ],
+                    timeline: [
+                        { atSec: 2, note: '开场进人', messages: ['晚上好主播！今天有氨基酸洗面奶吗？', '干敏皮蹲洁面很久了'], onlineUsers: 510, trend: 'UP', delta: 0.08, conv: 0.03 },
+                        { atSec: 12, note: '预热互动', messages: ['换季脸泛红想找温和洁面', '先点关注'], onlineUsers: 690, trend: 'UP', delta: 0.10, conv: 0.04 },
+                        { atSec: 26, note: '预热临近 85%', messages: ['快介绍氨基酸洁面乳吧'], onlineUsers: 920, trend: 'UP', delta: 0.14, conv: 0.06 },
+
+                        { atSec: 33, note: '讲解开始', clearWindow: true, messages: ['敏感肌能用吗？', '是纯氨基酸不含皂基吗？'], onlineUsers: 1150, trend: 'UP', delta: 0.16, conv: 0.10 },
+                        { atSec: 39, note: '温和度追问', messages: ['敏感肌能用吗？', '洗完会紧绷拔干吗？'], onlineUsers: 1280, trend: 'UP', delta: 0.18, conv: 0.11 },
+                        { atSec: 45, note: '敏感肌刷屏', messages: ['敏感肌能用吗？', '泡沫绵密吗？'], onlineUsers: 1390, trend: 'UP', delta: 0.19, conv: 0.12 },
+
+                        { atSec: 58, note: '价格异议出现', clearWindow: true, messages: ['洁面乳79价格太贵了', '买两支能送起泡网吗？'], onlineUsers: 960, trend: 'DOWN', delta: 0.12, conv: 0.06 },
+                        { atSec: 65, note: '性价比吐槽', messages: ['79有点贵', '太贵了不划算'], onlineUsers: 840, trend: 'DOWN', delta: 0.14, conv: 0.05 },
+
+                        { atSec: 79, note: '催单升温', clearWindow: true, messages: ['上链接', '怎么买？想拍两支'], onlineUsers: 1820, trend: 'UP', delta: 0.29, conv: 0.23 },
+                        { atSec: 87, note: '高意向刷屏促单', messages: ['快上链接！', '马上拍两支和室友拼'], onlineUsers: 2180, trend: 'UP', delta: 0.34, conv: 0.27 },
+
+                        { atSec: 104, note: '促单开抢', clearWindow: true, messages: ['已拍两支！', '什么时候发货呀？'], onlineUsers: 2040, trend: 'UP', delta: 0.22, conv: 0.25 },
+                        { atSec: 124, note: '保质期与售后', messages: ['保质期到哪一年？', '还有现货库存吗？'], onlineUsers: 1860, trend: 'UP', delta: 0.14, conv: 0.19 },
+                        { atSec: 144, note: '促单达 85% 切段线', messages: ['抢到了好期待！'], onlineUsers: 1510, trend: 'FLAT', delta: 0.0, conv: 0.13 },
+
+                        { atSec: 154, note: '收尾答疑', clearWindow: true, messages: ['卸得了防晒吗？', '男生油皮能用吗？'], onlineUsers: 980, trend: 'FLAT', delta: 0.0, conv: 0.08 },
+                        { atSec: 170, note: '本场收尾', messages: ['背景音乐叫什么名字？', '主播辛苦啦明天见'], onlineUsers: 720, trend: 'DOWN', delta: 0.07, conv: 0.05 }
                     ]
                 },
                 '12348': {
@@ -675,9 +759,39 @@
                     price: '¥269.00',
                     chips: [
                         { text: '玻色因紧致效果好吗？', tag: '卖点', color: 'emerald' },
-                        { text: '价格太贵了', tag: '异议', color: 'amber' },
-                        { text: '怎么买？上链接', tag: '促单', color: 'rose' },
-                        { text: '主播口红色号是什么', tag: '闲聊', color: 'sky' }
+                        { text: '干皮冬天用够保湿吗？', tag: '保湿', color: 'indigo' },
+                        { text: '269价格太贵了', tag: '异议', color: 'amber' },
+                        { text: '快上链接！', tag: '促单', color: 'rose' },
+                        { text: '需要掌心乳化吗？', tag: '用法', color: 'zinc' },
+                        { text: '主播口红色号是什么？', tag: '闲聊', color: 'sky' }
+                    ],
+                    ambientPool: [
+                        '玻色因紧致效果好吗？', '25岁抗初老适合用吗？', '干皮冬天用够保湿吗？',
+                        '质地厚重吗会不会闷痘？', '269价格太贵了', '太贵了不划算，送替换装吗？',
+                        '快上链接！', '怎么买？给妈妈也带一瓶', '已拍两瓶有礼盒装吗？',
+                        '需要掌心乳化再上脸吗？', '角鲨烷修护屏障好用吗？', '主播口红色号是什么？'
+                    ],
+                    timeline: [
+                        { atSec: 2, note: '开场进人', messages: ['抗老面霜专场终于来啦！', '25+干皮来蹲玻色因面霜'], onlineUsers: 560, trend: 'UP', delta: 0.09, conv: 0.03 },
+                        { atSec: 12, note: '预热互动', messages: ['玻色因和胜肽一起用怎么样？', '先领券蹲链接'], onlineUsers: 740, trend: 'UP', delta: 0.11, conv: 0.05 },
+                        { atSec: 26, note: '预热临近 85%', messages: ['快讲讲玻色因紧致面霜！'], onlineUsers: 980, trend: 'UP', delta: 0.14, conv: 0.06 },
+
+                        { atSec: 33, note: '讲解开始', clearWindow: true, messages: ['玻色因紧致效果好吗？', '干皮冬天用够保湿吗？'], onlineUsers: 1220, trend: 'UP', delta: 0.17, conv: 0.10 },
+                        { atSec: 39, note: '紧致卖点升温', messages: ['玻色因紧致效果好吗？', '质地厚重吗会搓泥吗？'], onlineUsers: 1340, trend: 'UP', delta: 0.18, conv: 0.11 },
+                        { atSec: 45, note: '玻色因刷屏', messages: ['玻色因紧致效果好吗？', '角鲨烷修护屏障怎么样？'], onlineUsers: 1460, trend: 'UP', delta: 0.19, conv: 0.13 },
+
+                        { atSec: 58, note: '价格吐槽出现', clearWindow: true, messages: ['50g卖269价格太贵了', '有没有试用装先体验？'], onlineUsers: 1010, trend: 'DOWN', delta: 0.13, conv: 0.06 },
+                        { atSec: 65, note: '价格异议集中', messages: ['269有点贵', '太贵了不划算'], onlineUsers: 870, trend: 'DOWN', delta: 0.15, conv: 0.05 },
+
+                        { atSec: 79, note: '催单升温', clearWindow: true, messages: ['上链接', '怎么买？给妈妈也拍一瓶'], onlineUsers: 1920, trend: 'UP', delta: 0.30, conv: 0.24 },
+                        { atSec: 87, note: '高意向刷屏促单', messages: ['快上链接！', '马上拍两瓶'], onlineUsers: 2300, trend: 'UP', delta: 0.36, conv: 0.29 },
+
+                        { atSec: 104, note: '促单开抢', clearWindow: true, messages: ['已拍两瓶！求发新鲜日期', '有礼盒包装吗？'], onlineUsers: 2150, trend: 'UP', delta: 0.23, conv: 0.26 },
+                        { atSec: 124, note: '库存与物流', messages: ['还有现货吗？', '江浙沪几天能送到？'], onlineUsers: 1900, trend: 'UP', delta: 0.14, conv: 0.20 },
+                        { atSec: 144, note: '促单达 85% 切段线', messages: ['抢到了好开心！'], onlineUsers: 1560, trend: 'FLAT', delta: 0.0, conv: 0.14 },
+
+                        { atSec: 154, note: '收尾答疑', clearWindow: true, messages: ['需要掌心乳化再上脸吗？', '敏感肌也能用吗？'], onlineUsers: 1030, trend: 'FLAT', delta: 0.0, conv: 0.09 },
+                        { atSec: 170, note: '本场收尾', messages: ['主播口红色号好好看', '明天还播吗？'], onlineUsers: 770, trend: 'DOWN', delta: 0.08, conv: 0.05 }
                     ]
                 },
                 '20001': {
@@ -687,121 +801,41 @@
                     price: '¥299.00',
                     chips: [
                         { text: '降噪效果怎么样？', tag: '卖点', color: 'emerald' },
-                        { text: '续航能用多久？', tag: '卖点', color: 'emerald' },
+                        { text: '续航真的有36小时吗？', tag: '续航', color: 'indigo' },
+                        { text: '299价格太贵了', tag: '异议', color: 'amber' },
                         { text: '快上链接马上拍', tag: '促单', color: 'rose' },
-                        { text: '价格太贵了', tag: '异议', color: 'amber' }
+                        { text: '苹果安卓都通用吗？', tag: '兼容', color: 'zinc' },
+                        { text: '主播戴的是白色款吗？', tag: '闲聊', color: 'sky' }
+                    ],
+                    ambientPool: [
+                        '降噪效果怎么样？', '地铁通勤45dB降噪明显吗？', '续航真的有36小时吗？',
+                        '蓝牙5.4打游戏有延迟吗？', '299价格太贵了', '太贵了不划算，学生有优惠吗？',
+                        '快上链接马上拍', '怎么买？苹果安卓通用吗？', '已拍黑色款！',
+                        '支持7天无理由和质保吗？', '小耳朵戴久了会痛吗？', '主播戴的是白色款吗？'
+                    ],
+                    timeline: [
+                        { atSec: 2, note: '开场进人', messages: ['数码专场晚上好！', '通勤党来蹲主动降噪耳机'], onlineUsers: 600, trend: 'UP', delta: 0.09, conv: 0.04 },
+                        { atSec: 12, note: '预热互动', messages: ['今天这款蓝牙5.4耳机怎么样？', '先点关注'], onlineUsers: 790, trend: 'UP', delta: 0.12, conv: 0.05 },
+                        { atSec: 26, note: '预热临近 85%', messages: ['快测一下降噪耳机吧！'], onlineUsers: 1050, trend: 'UP', delta: 0.15, conv: 0.07 },
+
+                        { atSec: 33, note: '讲解开始', clearWindow: true, messages: ['降噪效果怎么样？', '蓝牙5.4打游戏有延迟吗？'], onlineUsers: 1320, trend: 'UP', delta: 0.17, conv: 0.11 },
+                        { atSec: 39, note: '降噪追问升温', messages: ['降噪效果怎么样？', '地铁通勤45dB降噪明显吗？'], onlineUsers: 1480, trend: 'UP', delta: 0.18, conv: 0.12 },
+                        { atSec: 45, note: '降噪高频刷屏', messages: ['降噪效果怎么样？', '续航真的有36小时吗？'], onlineUsers: 1620, trend: 'UP', delta: 0.19, conv: 0.13 },
+
+                        { atSec: 58, note: '价格异议出现', clearWindow: true, messages: ['耳机299价格太贵了', '学生党预算不够能便宜点吗？'], onlineUsers: 1120, trend: 'DOWN', delta: 0.12, conv: 0.06 },
+                        { atSec: 65, note: '性价比吐槽', messages: ['299有点贵', '太贵了不划算'], onlineUsers: 960, trend: 'DOWN', delta: 0.15, conv: 0.05 },
+
+                        { atSec: 79, note: '催单升温', clearWindow: true, messages: ['上链接', '怎么买？苹果安卓通用吗？'], onlineUsers: 2050, trend: 'UP', delta: 0.31, conv: 0.24 },
+                        { atSec: 87, note: '高意向刷屏促单', messages: ['快上链接马上拍', '钛合金振膜冲了上链接！'], onlineUsers: 2450, trend: 'UP', delta: 0.36, conv: 0.30 },
+
+                        { atSec: 104, note: '促单开抢', clearWindow: true, messages: ['已拍白色款！', '还有黑色库存吗？'], onlineUsers: 2280, trend: 'UP', delta: 0.24, conv: 0.27 },
+                        { atSec: 124, note: '质保与发货', messages: ['质保几年？支持7天无理由吗？', '今天拍明天能发吗？'], onlineUsers: 2010, trend: 'UP', delta: 0.15, conv: 0.21 },
+                        { atSec: 144, note: '促单达 85% 切段线', messages: ['抢到一台坐等收货！'], onlineUsers: 1640, trend: 'FLAT', delta: 0.0, conv: 0.14 },
+
+                        { atSec: 154, note: '收尾答疑', clearWindow: true, messages: ['小耳朵戴久了会痛吗？', '跑步出汗防水吗？', '支持无线充电吗？'], onlineUsers: 1100, trend: 'FLAT', delta: 0.0, conv: 0.09 },
+                        { atSec: 170, note: '本场收尾', messages: ['主播讲解很专业！', '明天还有数码专场吗？'], onlineUsers: 810, trend: 'DOWN', delta: 0.08, conv: 0.05 }
                     ]
                 }
-            };
-
-            const state = {
-                roomId: 'room-01',
-                nextSeq: allocateNextSeq('room-01', 1),
-                eventSource: null,
-                interactionSource: null,
-                latestInteraction: null,
-                history: [],
-                seenEventIds: new Set(),
-                selectedEventId: null,
-                metricsTimer: null,
-                pollingMetrics: false,
-
-                // Dynamic live broadcast state (starts at 00:00 WARM_UP for 3-min simulation)
-                live: {
-                    currentStage: 'WARM_UP',
-                    elapsedSeconds: 0,
-                    plannedSeconds: 30,
-                    currentProductId: '12345',
-                    onlineUsers: 520,
-                    clickTrendDirection: 'UP',
-                    clickTrendDelta: 0.08,
-                    conversionRate: 0.03
-                },
-                danmakuWindow: [],
-                danmakuSeq: 0,
-
-                // 3-minute live simulator engine
-                simRunning: false,
-                simSpeed: 1,
-                simTotalSec: 0,
-                lastEventSec: -1,
-                simTimer: null,
-                sending: false,
-                pendingDispatch: null,
-                dispatchDebounceTimer: null,
-                userEditedRawJson: false
-            };
-
-            const els = {
-                simModeBadge: document.getElementById('simModeBadge'),
-                toggleDemoBtn: document.getElementById('toggleDemoBtn'),
-                toggleDemoIcon: document.getElementById('toggleDemoIcon'),
-                toggleDemoText: document.getElementById('toggleDemoText'),
-                totalClockText: document.getElementById('totalClockText'),
-                resetSimBtn: document.getElementById('resetSimBtn'),
-                roomIdInput: document.getElementById('roomIdInput'),
-                ssePing: document.getElementById('ssePing'),
-                sseDot: document.getElementById('sseDot'),
-                sseStatusText: document.getElementById('sseStatusText'),
-                reconnectBtn: document.getElementById('reconnectBtn'),
-
-                actStatusPill: document.getElementById('actStatusPill'),
-                stageSwitchAlert: document.getElementById('stageSwitchAlert'),
-                elapsedText: document.getElementById('elapsedText'),
-                plannedText: document.getElementById('plannedText'),
-                progressPctText: document.getElementById('progressPctText'),
-                stageProgressBar: document.getElementById('stageProgressBar'),
-                elapsedSlider: document.getElementById('elapsedSlider'),
-                skuSelect: document.getElementById('skuSelect'),
-                skuPriceTag: document.getElementById('skuPriceTag'),
-                onlineUsersVal: document.getElementById('onlineUsersVal'),
-                onlineUsersSlider: document.getElementById('onlineUsersSlider'),
-                clickDeltaVal: document.getElementById('clickDeltaVal'),
-                clickDeltaSlider: document.getElementById('clickDeltaSlider'),
-                conversionVal: document.getElementById('conversionVal'),
-                conversionSlider: document.getElementById('conversionSlider'),
-                highIntentBadge: document.getElementById('highIntentBadge'),
-
-                windowCountBadge: document.getElementById('windowCountBadge'),
-                clearDanmakuBtn: document.getElementById('clearDanmakuBtn'),
-                signalSummaryText: document.getElementById('signalSummaryText'),
-                backendSignalPills: document.getElementById('backendSignalPills'),
-                keywordBars: document.getElementById('keywordBars'),
-                backendNegativeBox: document.getElementById('backendNegativeBox'),
-                backendNegativeList: document.getElementById('backendNegativeList'),
-                danmakuFeed: document.getElementById('danmakuFeed'),
-                quickChipsContainer: document.getElementById('quickChipsContainer'),
-                customDanmakuForm: document.getElementById('customDanmakuForm'),
-                customDanmakuInput: document.getElementById('customDanmakuInput'),
-                autoDispatchToggle: document.getElementById('autoDispatchToggle'),
-                dispatchCountdown: document.getElementById('dispatchCountdown'),
-                seqBadge: document.getElementById('seqBadge'),
-                sendSnapshotBtn: document.getElementById('sendSnapshotBtn'),
-                snapshotEditor: document.getElementById('snapshotEditor'),
-                syncJsonBtn: document.getElementById('syncJsonBtn'),
-                sendRawJsonBtn: document.getElementById('sendRawJsonBtn'),
-
-                heroEmptyState: document.getElementById('heroEmptyState'),
-                heroScriptWrapper: document.getElementById('heroScriptWrapper'),
-                heroFinalScript: document.getElementById('heroFinalScript'),
-                heroActionAdvice: document.getElementById('heroActionAdvice'),
-                heroPriorityBadge: document.getElementById('heroPriorityBadge'),
-                heroTimestamp: document.getElementById('heroTimestamp'),
-                historyCountBadge: document.getElementById('historyCountBadge'),
-                historyTimeline: document.getElementById('historyTimeline'),
-                clearHistoryBtn: document.getElementById('clearHistoryBtn'),
-                complianceBadge: document.getElementById('complianceBadge'),
-                bannedWordsBox: document.getElementById('bannedWordsBox'),
-                bannedWordsList: document.getElementById('bannedWordsList'),
-                inspectTriggerReason: document.getElementById('inspectTriggerReason'),
-                inspectEventId: document.getElementById('inspectEventId'),
-                inspectSeq: document.getElementById('inspectSeq'),
-                metricsPollDot: document.getElementById('metricsPollDot'),
-                metricsLastUpdated: document.getElementById('metricsLastUpdated'),
-                metricComplianceReplaced: document.getElementById('metricComplianceReplaced'),
-                metricLlmFallback: document.getElementById('metricLlmFallback'),
-                nodeLatencyGrid: document.getElementById('nodeLatencyGrid'),
-                toastContainer: document.getElementById('toastContainer')
             };
 
             function seqStorageKey(roomId) {
@@ -828,6 +862,116 @@
                 return candidate;
             }
 
+            const state = {
+                roomId: 'room-01',
+                nextSeq: allocateNextSeq('room-01', 1),
+                eventSource: null,
+                interactionSource: null,
+                latestInteraction: null,
+                history: [],
+                seenEventIds: new Set(),
+                selectedEventId: null,
+                metricsTimer: null,
+                pollingMetrics: false,
+
+                live: {
+                    currentStage: 'WARM_UP',
+                    elapsedSeconds: 0,
+                    plannedSeconds: 30,
+                    currentProductId: '12345',
+                    onlineUsers: 520,
+                    clickTrendDirection: 'UP',
+                    clickTrendDelta: 0.08,
+                    conversionRate: 0.03
+                },
+                danmakuWindow: [],
+                danmakuSeq: 0,
+
+                simRunning: false,
+                simSpeed: 1,
+                simTotalSec: 0,
+                lastEventSec: -1,
+                simTimer: null,
+                sending: false,
+                pendingDispatch: null,
+                dispatchDebounceTimer: null,
+                userEditedRawJson: false
+            };
+
+            const els = {
+                simModeBadge: document.getElementById('simModeBadge'),
+                toggleDemoBtn: document.getElementById('toggleDemoBtn'),
+                toggleDemoIcon: document.getElementById('toggleDemoIcon'),
+                toggleDemoText: document.getElementById('toggleDemoText'),
+                totalClockText: document.getElementById('totalClockText'),
+                resetSimBtn: document.getElementById('resetSimBtn'),
+                roomIdInput: document.getElementById('roomIdInput'),
+                sseDot: document.getElementById('sseDot'),
+                sseStatusText: document.getElementById('sseStatusText'),
+                reconnectBtn: document.getElementById('reconnectBtn'),
+
+                actStatusPill: document.getElementById('actStatusPill'),
+                stageSwitchAlert: document.getElementById('stageSwitchAlert'),
+                elapsedText: document.getElementById('elapsedText'),
+                plannedText: document.getElementById('plannedText'),
+                progressPctText: document.getElementById('progressPctText'),
+                stageProgressBar: document.getElementById('stageProgressBar'),
+                elapsedSlider: document.getElementById('elapsedSlider'),
+                skuSelect: document.getElementById('skuSelect'),
+                skuPriceTag: document.getElementById('skuPriceTag'),
+                onlineUsersVal: document.getElementById('onlineUsersVal'),
+                onlineUsersSlider: document.getElementById('onlineUsersSlider'),
+                clickDeltaVal: document.getElementById('clickDeltaVal'),
+                clickDeltaSlider: document.getElementById('clickDeltaSlider'),
+                conversionVal: document.getElementById('conversionVal'),
+                conversionSlider: document.getElementById('conversionSlider'),
+                highIntentBadge: document.getElementById('highIntentBadge'),
+
+                windowCountBadge: document.getElementById('windowCountBadge'),
+                clearDanmakuBtn: document.getElementById('clearDanmakuBtn'),
+                danmakuFeed: document.getElementById('danmakuFeed'),
+                quickChipsContainer: document.getElementById('quickChipsContainer'),
+                randomBurstBtn: document.getElementById('randomBurstBtn'),
+                customDanmakuForm: document.getElementById('customDanmakuForm'),
+                customDanmakuInput: document.getElementById('customDanmakuInput'),
+                autoDispatchToggle: document.getElementById('autoDispatchToggle'),
+                seqBadge: document.getElementById('seqBadge'),
+                sendSnapshotBtn: document.getElementById('sendSnapshotBtn'),
+                snapshotEditor: document.getElementById('snapshotEditor'),
+                syncJsonBtn: document.getElementById('syncJsonBtn'),
+                sendRawJsonBtn: document.getElementById('sendRawJsonBtn'),
+
+                heroEmptyState: document.getElementById('heroEmptyState'),
+                heroScriptWrapper: document.getElementById('heroScriptWrapper'),
+                heroFinalScript: document.getElementById('heroFinalScript'),
+                heroActionAdvice: document.getElementById('heroActionAdvice'),
+                heroPriorityBadge: document.getElementById('heroPriorityBadge'),
+                heroTimestamp: document.getElementById('heroTimestamp'),
+                historyCountBadge: document.getElementById('historyCountBadge'),
+                historyTimeline: document.getElementById('historyTimeline'),
+                clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+
+                signalSummaryText: document.getElementById('signalSummaryText'),
+                backendSignalPills: document.getElementById('backendSignalPills'),
+                keywordBars: document.getElementById('keywordBars'),
+                backendNegativeBox: document.getElementById('backendNegativeBox'),
+                backendNegativeList: document.getElementById('backendNegativeList'),
+
+                complianceBadge: document.getElementById('complianceBadge'),
+                bannedWordsBox: document.getElementById('bannedWordsBox'),
+                bannedWordsList: document.getElementById('bannedWordsList'),
+                inspectTriggerReason: document.getElementById('inspectTriggerReason'),
+                inspectEventId: document.getElementById('inspectEventId'),
+                inspectSeq: document.getElementById('inspectSeq'),
+
+                metricsPollDot: document.getElementById('metricsPollDot'),
+                metricsLastUpdated: document.getElementById('metricsLastUpdated'),
+                metricComplianceReplaced: document.getElementById('metricComplianceReplaced'),
+                metricLlmFallback: document.getElementById('metricLlmFallback'),
+                nodeLatencyGrid: document.getElementById('nodeLatencyGrid'),
+                toastContainer: document.getElementById('toastContainer')
+            };
+
             function escapeHtml(value) {
                 return String(value ?? '')
                     .replace(/&/g, '&amp;')
@@ -839,17 +983,26 @@
 
             function formatClock(isoString) {
                 const date = isoString ? new Date(isoString) : new Date();
-                if (Number.isNaN(date.getTime())) {
-                    return '--:--:--';
-                }
+                if (Number.isNaN(date.getTime())) return '--:--:--';
                 return date.toLocaleTimeString('zh-CN', { hour12: false });
+            }
+
+            function formatMmSs(totalSeconds) {
+                const clamped = Math.max(0, Math.floor(totalSeconds));
+                const mins = String(Math.floor(clamped / 60)).padStart(2, '0');
+                const secs = String(clamped % 60).padStart(2, '0');
+                return `${mins}:${secs}`;
+            }
+
+            function randomViewerName() {
+                return VIEWER_NAMES[Math.floor(Math.random() * VIEWER_NAMES.length)];
             }
 
             function showToast(title, detail, type) {
                 const palette = {
                     success: 'bg-zinc-900/95 border-emerald-500/40 text-emerald-200',
                     error: 'bg-zinc-900/95 border-rose-500/40 text-rose-200',
-                    info: 'bg-zinc-900/95 border-zinc-700 text-zinc-200'
+                    info: 'bg-zinc-900/95 border-indigo-500/40 text-indigo-200'
                 };
                 const iconName = type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-circle' : 'info';
                 const toast = document.createElement('div');
@@ -885,19 +1038,18 @@
                 }
                 state.dispatchDebounceTimer = setTimeout(() => {
                     state.dispatchDebounceTimer = null;
-                    sendCurrentSnapshot(hint);
+                    sendCurrentSnapshot(hint, true);
                 }, delayMs);
             }
 
             function addDanmaku(rawText, options) {
                 const text = String(rawText || '').trim();
-                if (!text) {
-                    return;
-                }
+                if (!text) return;
                 pruneDanmakuWindow();
                 state.danmakuSeq += 1;
                 state.danmakuWindow.push({
                     id: state.danmakuSeq,
+                    viewer: randomViewerName(),
                     text,
                     ts: Date.now()
                 });
@@ -908,43 +1060,71 @@
                 syncRawJsonFromState();
 
                 if (options && options.dispatchToBackend && els.autoDispatchToggle.checked) {
-                    scheduleSnapshotDispatch(options.hint || '已同步弹幕窗口至后端分析', 180);
+                    scheduleSnapshotDispatch(options.hint || '已同步弹幕窗口至后端', 180);
                 }
             }
 
+            // Incremental DOM update: ZERO flicker, ZERO re-animation on existing rows
             function renderDanmakuFeed() {
                 pruneDanmakuWindow();
-                els.windowCountBadge.textContent = `${state.danmakuWindow.length} 条/30s`;
+                els.windowCountBadge.textContent = `${state.danmakuWindow.length} 条`;
 
-                if (state.danmakuWindow.length === 0) {
-                    els.danmakuFeed.innerHTML = '<div class="text-[11px] text-zinc-600 text-center py-5">近 30 秒原始弹幕输入窗为空</div>';
-                } else {
-                    const now = Date.now();
-                    els.danmakuFeed.innerHTML = state.danmakuWindow
-                        .slice(-16)
-                        .reverse()
-                        .map((item) => {
-                            const remainSec = Math.max(0, Math.ceil((WINDOW_MS - (now - item.ts)) / 1000));
-                            return `
-                                <div class="chat-in flex items-center justify-between gap-2 text-xs px-2 py-1 rounded-md bg-zinc-900/70 border border-zinc-800/60">
-                                    <div class="flex items-center gap-1.5 min-w-0">
-                                        <span class="w-1.5 h-1.5 rounded-full shrink-0 bg-zinc-500"></span>
-                                        <span class="text-zinc-200 truncate">${escapeHtml(item.text)}</span>
-                                    </div>
-                                    <span class="text-[10px] font-mono text-zinc-500 shrink-0 tabular-nums">${remainSec}s</span>
-                                </div>
-                            `;
-                        })
-                        .join('');
+                const visibleItems = state.danmakuWindow.slice(-20).reverse();
+                if (visibleItems.length === 0) {
+                    if (!els.danmakuFeed.querySelector('[data-empty="true"]')) {
+                        els.danmakuFeed.innerHTML = '<div data-empty="true" class="text-[11px] text-zinc-600 text-center py-8">近 30 秒原始弹幕窗为空，可点「开始 3 分钟模拟」或下方弹幕芯片</div>';
+                    }
+                    return;
                 }
+
+                const emptyNode = els.danmakuFeed.querySelector('[data-empty="true"]');
+                if (emptyNode) emptyNode.remove();
+
+                const now = Date.now();
+                const visibleIdSet = new Set(visibleItems.map((item) => String(item.id)));
+                const existingNodes = new Map();
+                Array.from(els.danmakuFeed.children).forEach((child) => {
+                    const id = child.getAttribute('data-danmaku-id');
+                    if (!id || !visibleIdSet.has(id)) {
+                        child.remove();
+                    } else {
+                        existingNodes.set(id, child);
+                    }
+                });
+
+                visibleItems.forEach((item, index) => {
+                    const idStr = String(item.id);
+                    const remainSec = Math.max(0, Math.ceil((WINDOW_MS - (now - item.ts)) / 1000));
+                    let row = existingNodes.get(idStr);
+                    if (row) {
+                        const remainEl = row.querySelector('[data-remain]');
+                        if (remainEl) {
+                            remainEl.textContent = `${remainSec}s`;
+                        }
+                    } else {
+                        row = document.createElement('div');
+                        row.setAttribute('data-danmaku-id', idStr);
+                        row.className = 'chat-in flex items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded-md bg-zinc-900/75 border border-zinc-800/70';
+                        row.innerHTML = `
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="text-[10px] text-indigo-300/80 shrink-0">${escapeHtml(item.viewer)}:</span>
+                                <span class="text-zinc-200 truncate">${escapeHtml(item.text)}</span>
+                            </div>
+                            <span data-remain class="text-[10px] font-mono text-zinc-500 shrink-0 tabular-nums">${remainSec}s</span>
+                        `;
+                        const refNode = els.danmakuFeed.children[index] || null;
+                        els.danmakuFeed.insertBefore(row, refNode);
+                    }
+                });
             }
 
+            // Render REAL backend InteractionAnalyzer output (right column)
             function renderBackendInteraction(streamEvent) {
                 if (!streamEvent || !streamEvent.interaction) {
-                    els.signalSummaryText.textContent = '等待后端分析';
+                    els.signalSummaryText.textContent = '等待后端分析推送…';
                     els.backendSignalPills.classList.add('hidden');
                     els.backendSignalPills.innerHTML = '';
-                    els.keywordBars.innerHTML = '<div class="text-[11px] text-zinc-600 text-center py-2">上报弹幕后，实时展示后端 InteractionAnalyzer 计算的 HotQuestion 频次、负面异议与高意向判定</div>';
+                    els.keywordBars.innerHTML = '<div class="text-[11px] text-zinc-600 text-center py-2">订阅 <span class="font-mono">/api/live/stream/{room}/interaction</span>，实时展示后端聚合的高频问题次数</div>';
                     els.backendNegativeBox.classList.add('hidden');
                     els.backendNegativeList.innerHTML = '';
                     return;
@@ -952,16 +1132,15 @@
 
                 const data = streamEvent.interaction;
                 const signalType = String(data.questionSignalType || 'NONE').toUpperCase();
-                els.signalSummaryText.textContent = `${data.currentStage} (${data.elapsedSeconds}s/${data.plannedSeconds}s) · ${formatClock(streamEvent.analyzedAt)}`;
+                els.signalSummaryText.textContent = `SKU ${data.skuId} · ${data.currentStage} (${data.elapsedSeconds}s/${data.plannedSeconds}s) · ${formatClock(streamEvent.analyzedAt)}`;
 
-                // Render authoritative backend signal pills
                 const pills = [];
                 if (signalType === 'SPAM') {
                     pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">SPAM · 触发刷屏</span>');
                 } else if (signalType === 'NORMAL') {
-                    pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">NORMAL · 热点聚合</span>');
+                    pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">NORMAL · 热点提问</span>');
                 } else {
-                    pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800">NONE · 无热点问题</span>');
+                    pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800">NONE · 无热点</span>');
                 }
 
                 if (data.highPurchaseIntent) {
@@ -977,7 +1156,6 @@
                 els.backendSignalPills.innerHTML = pills.join('');
                 els.backendSignalPills.classList.remove('hidden');
 
-                // Combine spamTrigger + questions returned directly by Java RuleBasedInteractionAnalyzer
                 const hotQuestions = [];
                 if (data.spamTrigger && data.spamTrigger.text) {
                     hotQuestions.push({ text: data.spamTrigger.text, count: data.spamTrigger.count, isTrigger: true });
@@ -999,9 +1177,9 @@
                         .map((q) => {
                             const count = Number(q.count) || 0;
                             const pct = Math.min(100, Math.round((count / maxCount) * 100));
-                            const barCls = q.isTrigger ? 'bg-emerald-400' : 'bg-indigo-400';
+                            const barCls = q.isTrigger ? 'bg-emerald-400' : 'bg-sky-400';
                             const tagHtml = q.isTrigger
-                                ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">trigger</span>'
+                                ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">SPAM trigger</span>'
                                 : '<span class="text-[9px] text-zinc-500">HotQuestion</span>';
                             return `
                                 <div class="space-y-1">
@@ -1036,9 +1214,11 @@
                 const product = PRODUCTS[state.live.currentProductId] || PRODUCTS['12345'];
                 const chipStyles = {
                     emerald: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20',
+                    indigo: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20',
                     amber: 'border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20',
                     rose: 'border-rose-500/30 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20',
-                    sky: 'border-sky-500/30 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20'
+                    sky: 'border-sky-500/30 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20',
+                    zinc: 'border-zinc-700 bg-zinc-800/70 text-zinc-200 hover:bg-zinc-700/70'
                 };
                 els.quickChipsContainer.innerHTML = product.chips
                     .map(
@@ -1046,9 +1226,10 @@
                         <button
                             type="button"
                             data-chip-index="${idx}"
-                            class="quick-chip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${chipStyles[chip.color] || chipStyles.emerald}"
+                            class="quick-chip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${chipStyles[chip.color] || chipStyles.zinc}"
                         >
-                            <span>+ ${escapeHtml(chip.text)}</span>
+                            <span class="opacity-65 text-[9px]">${escapeHtml(chip.tag)}</span>
+                            <span>${escapeHtml(chip.text)}</span>
                         </button>
                     `
                     )
@@ -1070,7 +1251,7 @@
                     const active = btn.dataset.stage === l.currentStage;
                     btn.className = `stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center ${
                         active
-                            ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200 shadow-sm'
+                            ? 'bg-indigo-500/20 border-indigo-400/60 text-indigo-100 shadow-sm'
                             : 'bg-zinc-950/70 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
                     }`;
                 });
@@ -1081,9 +1262,9 @@
                 els.plannedText.textContent = String(l.plannedSeconds);
                 els.progressPctText.textContent = `${pct}%`;
                 els.stageProgressBar.style.width = `${pct}%`;
-                els.stageProgressBar.className = `h-full rounded-full transition-all duration-300 ${overThreshold ? 'bg-amber-400' : 'bg-emerald-400'}`;
+                els.stageProgressBar.className = `h-full rounded-full transition-all duration-300 ${overThreshold ? 'bg-amber-400' : 'bg-indigo-400'}`;
                 els.stageSwitchAlert.classList.toggle('hidden', !overThreshold);
-                els.elapsedSlider.max = String(Math.max(l.plannedSeconds + 60, l.elapsedSeconds));
+                els.elapsedSlider.max = String(Math.max(l.plannedSeconds + 30, l.elapsedSeconds));
                 els.elapsedSlider.value = String(l.elapsedSeconds);
 
                 const prod = PRODUCTS[l.currentProductId] || PRODUCTS['12345'];
@@ -1151,9 +1332,7 @@
             }
 
             function syncRawJsonFromState(force) {
-                if (!force && state.userEditedRawJson) {
-                    return;
-                }
+                if (!force && state.userEditedRawJson) return;
                 els.snapshotEditor.value = JSON.stringify(buildCurrentSnapshotPayload(), null, 2);
             }
 
@@ -1206,7 +1385,7 @@
                     if (!silent) {
                         showToast(
                             toastHint || `快照已上报 (seq #${body.seq ?? sentSeq})`,
-                            `窗口 ${payload.messages.length} 条弹幕 · ${payload.currentStage} (${payload.elapsedSeconds}s/${payload.plannedSeconds}s)`,
+                            `SKU ${payload.currentProductId} · ${payload.messages.length} 条弹幕 · ${payload.currentStage}`,
                             'success'
                         );
                     }
@@ -1232,28 +1411,19 @@
                 return postSnapshotPayload(buildCurrentSnapshotPayload(), toastHint, silent, false);
             }
 
-            function formatMmSs(totalSeconds) {
-                const clamped = Math.max(0, Math.floor(totalSeconds));
-                const mins = String(Math.floor(clamped / 60)).padStart(2, '0');
-                const secs = String(clamped % 60).padStart(2, '0');
-                return `${mins}:${secs}`;
-            }
-
             function resolveScheduleForSecond(totalSec) {
                 for (const seg of STAGE_SCHEDULE) {
-                    if (totalSec < seg.endSec) {
-                        return seg;
-                    }
+                    if (totalSec < seg.endSec) return seg;
                 }
                 return STAGE_SCHEDULE[STAGE_SCHEDULE.length - 1];
             }
 
-            // 3-Minute (180s) Live Broadcast Environment Simulator
+            // 3-Minute (180s) SKU-Aware Live Broadcast Simulator
             function runDemoTick() {
                 if (state.simTotalSec >= TOTAL_LIVE_SECONDS) {
                     setDemoRunning(false);
                     els.actStatusPill.textContent = '3 分钟模拟直播已完成';
-                    showToast('本场 3 分钟直播模拟已完成', '可点击「重置」或「开始 3 分钟模拟」再次演练', 'info');
+                    showToast('本场 3 分钟直播模拟已完成', '可点击「重置」或切换其他 SKU 重新演练', 'info');
                     return;
                 }
 
@@ -1261,20 +1431,15 @@
                 state.simTotalSec = Math.min(TOTAL_LIVE_SECONDS, state.simTotalSec + state.simSpeed);
                 const nowSec = state.simTotalSec;
                 const seg = resolveScheduleForSecond(nowSec);
+                const product = PRODUCTS[state.live.currentProductId] || PRODUCTS['12345'];
 
-                // Frontend broadcast room advances naturally along the 3-minute schedule;
-                // backend observes live currentStage & elapsedSeconds via snapshots.
                 state.live.currentStage = seg.stage;
                 state.live.plannedSeconds = seg.plannedSeconds;
                 state.live.elapsedSeconds = Math.min(seg.plannedSeconds, Math.max(0, nowSec - seg.startSec));
 
-                // Subtle realistic viewer jitter
-                const jitter = Math.floor(Math.random() * 21) - 10;
-                state.live.onlineUsers = Math.max(150, Math.min(4000, state.live.onlineUsers + jitter));
-
                 let shouldDispatch = false;
                 let dispatchNote = '';
-                for (const ev of LIVE_TIMELINE_EVENTS) {
+                for (const ev of product.timeline) {
                     if (ev.atSec > prevSec && ev.atSec <= nowSec) {
                         if (ev.clearWindow) {
                             state.danmakuWindow = [];
@@ -1289,10 +1454,8 @@
                             }
                         }
                         els.actStatusPill.textContent = `${seg.label} · ${ev.note}`;
-                        if (ev.dispatch) {
-                            shouldDispatch = true;
-                            dispatchNote = `${seg.label} · ${ev.note}`;
-                        }
+                        shouldDispatch = true;
+                        dispatchNote = `${product.name} · ${seg.label}`;
                     }
                 }
                 state.lastEventSec = nowSec;
@@ -1308,7 +1471,7 @@
                 if (nowSec >= TOTAL_LIVE_SECONDS) {
                     setDemoRunning(false);
                     els.actStatusPill.textContent = '3 分钟模拟直播已完成';
-                    showToast('本场 3 分钟直播模拟已完成', '可点击「重置」或「开始 3 分钟模拟」重新演练', 'info');
+                    showToast('本场 3 分钟直播模拟已完成', '可点击「重置」或切换其他 SKU 重新演练', 'info');
                 }
             }
 
@@ -1342,7 +1505,6 @@
                     els.toggleDemoIcon.setAttribute('data-lucide', 'play');
                     els.simModeBadge.textContent = 'STANDBY';
                     els.simModeBadge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800';
-                    els.dispatchCountdown.textContent = '';
                     if (window.lucide) {
                         window.lucide.createIcons({ nodes: [els.toggleDemoBtn] });
                     }
@@ -1354,11 +1516,12 @@
                 state.simTotalSec = 0;
                 state.lastEventSec = -1;
                 state.danmakuWindow = [];
+                const currentSku = state.live.currentProductId;
                 state.live = {
                     currentStage: 'WARM_UP',
                     elapsedSeconds: 0,
                     plannedSeconds: 30,
-                    currentProductId: '12345',
+                    currentProductId: currentSku,
                     onlineUsers: 520,
                     clickTrendDirection: 'UP',
                     clickTrendDelta: 0.08,
@@ -1366,29 +1529,26 @@
                 };
                 els.totalClockText.textContent = '00:00';
                 els.toggleDemoText.textContent = '开始 3 分钟模拟';
-                els.actStatusPill.textContent = '就绪 · 3 分钟直播排期';
+                els.actStatusPill.textContent = '就绪 · 3 分钟排期';
                 state.userEditedRawJson = false;
                 renderQuickChips();
                 renderLiveStatePanel();
                 renderDanmakuFeed();
                 state.latestInteraction = null;
                 renderBackendInteraction(null);
-                showToast('模拟直播已重置回 00:00', '点击「开始 3 分钟模拟」或手动点选阶段/弹幕芯片', 'info');
+                showToast('模拟直播已重置回 00:00', '点击「开始 3 分钟模拟」或左侧弹幕芯片重新演练', 'info');
             }
 
             function updateSseStatus(status) {
                 if (status === 'connected') {
-                    els.ssePing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
                     els.sseDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400';
                     els.sseStatusText.textContent = 'SSE 已连接';
                     els.sseStatusText.className = 'text-emerald-300';
                 } else if (status === 'connecting') {
-                    els.ssePing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75';
                     els.sseDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400';
                     els.sseStatusText.textContent = '连接中';
                     els.sseStatusText.className = 'text-amber-300';
                 } else {
-                    els.ssePing.className = 'hidden';
                     els.sseDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500';
                     els.sseStatusText.textContent = '已断开';
                     els.sseStatusText.className = 'text-rose-300';
@@ -1469,9 +1629,7 @@
 
                 es.onmessage = (event) => {
                     if (state.eventSource !== es) return;
-                    if (event.data) {
-                        handleIncomingPrompt(event.data);
-                    }
+                    if (event.data) handleIncomingPrompt(event.data);
                 };
 
                 es.onerror = () => {
@@ -1491,15 +1649,11 @@
                 } catch (_err) {
                     return;
                 }
-                if (!prompt || !prompt.finalScript) {
-                    return;
-                }
-                if (prompt.eventId && state.seenEventIds.has(prompt.eventId)) {
-                    return;
-                }
-                if (prompt.eventId) {
-                    state.seenEventIds.add(prompt.eventId);
-                }
+                if (!prompt || !prompt.finalScript) return;
+                if (prompt.roomId && prompt.roomId !== state.roomId) return;
+                if (prompt.eventId && state.seenEventIds.has(prompt.eventId)) return;
+                if (prompt.eventId) state.seenEventIds.add(prompt.eventId);
+
                 if (typeof prompt.seq === 'number' && Number.isFinite(prompt.seq) && prompt.seq >= state.nextSeq) {
                     state.nextSeq = allocateNextSeq(state.roomId, prompt.seq + 1);
                     els.seqBadge.textContent = String(state.nextSeq);
@@ -1507,9 +1661,7 @@
                 }
 
                 state.history.unshift(prompt);
-                if (state.history.length > 50) {
-                    state.history.pop();
-                }
+                if (state.history.length > 50) state.history.pop();
                 state.selectedEventId = prompt.eventId;
 
                 renderHeroPrompt(prompt);
@@ -1521,23 +1673,11 @@
             function getPriorityStyle(priority) {
                 switch (String(priority || '').toUpperCase()) {
                     case 'HIGH':
-                        return {
-                            label: 'HIGH · 紧急提词',
-                            badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-                            dot: 'bg-rose-400'
-                        };
+                        return { label: 'HIGH · 紧急提词', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30', dot: 'bg-rose-400' };
                     case 'MEDIUM':
-                        return {
-                            label: 'MEDIUM · 标准建议',
-                            badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-                            dot: 'bg-amber-400'
-                        };
+                        return { label: 'MEDIUM · 标准建议', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30', dot: 'bg-amber-400' };
                     default:
-                        return {
-                            label: 'LOW · 常规参考',
-                            badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-                            dot: 'bg-sky-400'
-                        };
+                        return { label: 'LOW · 常规参考', badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30', dot: 'bg-sky-400' };
                 }
             }
 
@@ -1597,7 +1737,7 @@
             function renderHistoryTimeline() {
                 els.historyCountBadge.textContent = String(state.history.length);
                 if (state.history.length === 0) {
-                    els.historyTimeline.innerHTML = '<div class="h-full flex items-center justify-center text-xs text-zinc-600 py-10">暂无历史提词记录</div>';
+                    els.historyTimeline.innerHTML = '<div class="h-full flex items-center justify-center text-xs text-zinc-600 py-10">暂无后端提词推送记录</div>';
                     return;
                 }
 
@@ -1653,14 +1793,14 @@
             function initNodeLatencyCards() {
                 els.nodeLatencyGrid.innerHTML = NODES.map(
                     (node) => `
-                        <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5">
-                            <div class="flex items-center justify-between mb-1">
-                                <span class="text-[11px] font-mono text-zinc-400 truncate">${escapeHtml(node.label)}</span>
-                                <span id="node-count-${node.key}" class="text-[10px] font-mono text-zinc-600">n=0</span>
+                        <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2">
+                            <div class="flex items-center justify-between mb-0.5">
+                                <span class="text-[10px] font-mono text-zinc-400 truncate">${escapeHtml(node.label)}</span>
+                                <span id="node-count-${node.key}" class="text-[9px] font-mono text-zinc-600">n=0</span>
                             </div>
-                            <div class="flex items-baseline gap-1">
-                                <span id="node-avg-${node.key}" class="text-base font-semibold font-mono text-zinc-100 tabular-nums">--</span>
-                                <span class="text-[10px] text-zinc-500">ms</span>
+                            <div class="flex items-baseline gap-0.5">
+                                <span id="node-avg-${node.key}" class="text-sm font-semibold font-mono text-zinc-100 tabular-nums">--</span>
+                                <span class="text-[9px] text-zinc-500">ms</span>
                             </div>
                         </div>
                     `
@@ -1669,24 +1809,18 @@
 
             async function fetchJson(url) {
                 const res = await fetch(url, { cache: 'no-store' });
-                if (!res.ok) {
-                    throw new Error(`HTTP ${res.status}`);
-                }
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return res.json();
             }
 
             function readStatistic(metricJson, statName) {
-                if (!metricJson || !Array.isArray(metricJson.measurements)) {
-                    return null;
-                }
+                if (!metricJson || !Array.isArray(metricJson.measurements)) return null;
                 const found = metricJson.measurements.find((m) => m.statistic === statName);
                 return found && typeof found.value === 'number' ? found.value : null;
             }
 
             async function pollMetrics() {
-                if (state.pollingMetrics) {
-                    return;
-                }
+                if (state.pollingMetrics) return;
                 state.pollingMetrics = true;
                 try {
                     const counterUrls = [
@@ -1703,17 +1837,13 @@
                     ]);
 
                     let anySuccess = false;
-
                     if (results[0].status === 'fulfilled') {
                         anySuccess = true;
-                        const count = readStatistic(results[0].value, 'COUNT') ?? 0;
-                        els.metricComplianceReplaced.textContent = String(Math.round(count));
+                        els.metricComplianceReplaced.textContent = String(Math.round(readStatistic(results[0].value, 'COUNT') ?? 0));
                     }
-
                     if (results[1].status === 'fulfilled') {
                         anySuccess = true;
-                        const count = readStatistic(results[1].value, 'COUNT') ?? 0;
-                        els.metricLlmFallback.textContent = String(Math.round(count));
+                        els.metricLlmFallback.textContent = String(Math.round(readStatistic(results[1].value, 'COUNT') ?? 0));
                     }
 
                     NODES.forEach((node, idx) => {
@@ -1787,10 +1917,36 @@
                 renderLiveStatePanel();
             });
 
+            // Switching SKU immediately switches danmaku pool, clears old-SKU danmaku, and syncs backend!
             els.skuSelect.addEventListener('change', () => {
-                state.live.currentProductId = els.skuSelect.value;
+                const nextSku = els.skuSelect.value;
+                const prod = PRODUCTS[nextSku] || PRODUCTS['12345'];
+                state.live.currentProductId = prod.skuId;
+                state.danmakuWindow = [];
                 renderQuickChips();
                 renderLiveStatePanel();
+                renderDanmakuFeed();
+                els.actStatusPill.textContent = `已切品：${prod.name}`;
+
+                // Seed 2 authentic initial messages for the newly selected SKU right away
+                const starter = prod.ambientPool.slice(0, 2);
+                starter.forEach((msg) => addDanmaku(msg));
+                if (els.autoDispatchToggle.checked) {
+                    scheduleSnapshotDispatch(`已切换讲解商品为 ${prod.name}`, 150);
+                }
+                showToast(`已切换讲解商品：${prod.name}`, `弹幕池、快捷芯片与 3 分钟剧本已同步切换至 SKU ${prod.skuId}`, 'info');
+            });
+
+            els.randomBurstBtn.addEventListener('click', () => {
+                const prod = PRODUCTS[state.live.currentProductId] || PRODUCTS['12345'];
+                const pool = prod.ambientPool;
+                for (let i = 0; i < 3; i += 1) {
+                    const pick = pool[Math.floor(Math.random() * pool.length)];
+                    addDanmaku(pick);
+                }
+                if (els.autoDispatchToggle.checked) {
+                    scheduleSnapshotDispatch(`已注入 3 条 ${prod.name} 观众弹幕`, 150);
+                }
             });
 
             els.onlineUsersSlider.addEventListener('input', () => {
@@ -1869,7 +2025,7 @@
 
             els.clearHistoryBtn.addEventListener('click', resetRoomPresentation);
 
-            // Background 1s window-expiry & remaining-seconds refresher when simulator is paused
+            // Background 1s window-expiry & in-place countdown refresher (zero flicker!)
             const windowRefreshTimer = setInterval(() => {
                 if (!state.simRunning && state.danmakuWindow.length > 0) {
                     const expired = pruneDanmakuWindow();
