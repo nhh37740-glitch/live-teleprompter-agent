@@ -9,11 +9,15 @@ public class PromptGenProperties {
     private String provider = "openrouter";
     private String baseUrl = "https://openrouter.ai/api/v1";
     private String apiKey = "";
-    private String model = "nvidia/nemotron-3-ultra-550b-a55b:free";
+    private String model = "nvidia/nemotron-3.5-super-vl:free";
     private List<String> fallbackModels =
-            List.of("recursive/flint-v1.1:free", "google/gemma-4-31b-it:free", "openrouter/free");
-    private int maxTokens = 1024;
+            List.of(
+                    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+                    "nvidia/nemotron-3-ultra-550b-a55b:free",
+                    "openrouter/free");
+    private int maxTokens = 512;
     private long timeoutMs = 2500L;
+    private boolean reasoningEnabled = false;
 
     public String getProvider() {
         return provider;
@@ -77,6 +81,14 @@ public class PromptGenProperties {
 
     public void setTimeoutSeconds(int timeoutSeconds) {
         this.timeoutMs = Math.max(1L, timeoutSeconds) * 1000L;
+    }
+
+    public boolean isReasoningEnabled() {
+        return reasoningEnabled;
+    }
+
+    public void setReasoningEnabled(boolean reasoningEnabled) {
+        this.reasoningEnabled = reasoningEnabled;
     }
 
     public boolean isLiveEnabled() {

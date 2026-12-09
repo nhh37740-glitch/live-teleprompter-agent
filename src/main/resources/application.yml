@@ -65,10 +65,11 @@ teleprompter:
     provider: openrouter
     base-url: https://openrouter.ai/api/v1
     api-key: ${OPENROUTER_API_KEY:}
-    model: ${OPENROUTER_MODEL:nvidia/nemotron-3-ultra-550b-a55b:free}
+    model: ${OPENROUTER_MODEL:nvidia/nemotron-3.5-super-vl:free}
     fallback-models:
-      - recursive/flint-v1.1:free
-      - google/gemma-4-31b-it:free
+      - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
+      - nvidia/nemotron-3-ultra-550b-a55b:free
       - openrouter/free
-    max-tokens: 1024
+    max-tokens: 512
     timeout-ms: ${TELEPROMPTER_LLM_TIMEOUT_MS:2500}
+    reasoning-enabled: ${TELEPROMPTER_LLM_REASONING_ENABLED:false}
