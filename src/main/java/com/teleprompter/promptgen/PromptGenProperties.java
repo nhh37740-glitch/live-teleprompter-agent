@@ -13,7 +13,7 @@ public class PromptGenProperties {
     private List<String> fallbackModels =
             List.of("recursive/flint-v1.1:free", "google/gemma-4-31b-it:free", "openrouter/free");
     private int maxTokens = 1024;
-    private int timeoutSeconds = 30;
+    private long timeoutMs = 2500L;
 
     public String getProvider() {
         return provider;
@@ -63,12 +63,20 @@ public class PromptGenProperties {
         this.maxTokens = maxTokens;
     }
 
+    public long getTimeoutMs() {
+        return timeoutMs;
+    }
+
+    public void setTimeoutMs(long timeoutMs) {
+        this.timeoutMs = Math.max(100L, timeoutMs);
+    }
+
     public int getTimeoutSeconds() {
-        return timeoutSeconds;
+        return (int) Math.max(1L, Math.ceil(timeoutMs / 1000.0));
     }
 
     public void setTimeoutSeconds(int timeoutSeconds) {
-        this.timeoutSeconds = timeoutSeconds;
+        this.timeoutMs = Math.max(1L, timeoutSeconds) * 1000L;
     }
 
     public boolean isLiveEnabled() {

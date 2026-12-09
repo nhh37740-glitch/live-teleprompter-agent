@@ -32,13 +32,15 @@ public class SellingPointPipelineNode {
     private final StringRedisTemplate redisTemplate;
     private final KafkaEventPublisher publisher;
     private final EnvelopeJsonCodec codec;
+    private final PipelineMetrics metrics;
 
     public SellingPointPipelineNode(
             ProductRepository productRepository,
             SellingPointMatcher sellingPointMatcher,
             StringRedisTemplate redisTemplate,
             KafkaEventPublisher publisher,
-            EnvelopeJsonCodec codec) {
+            EnvelopeJsonCodec codec,
+            PipelineMetrics metrics) {
         this.productRepository =
                 Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.sellingPointMatcher =
@@ -47,30 +49,37 @@ public class SellingPointPipelineNode {
                 Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
         this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
+        this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
     }
 
     @KafkaListener(topics = KafkaTopics.LIVE_INTERACTION_OUT, groupId = "sellingpoint-group")
     public void onInteraction(String message) {
-        EventEnvelope<InteractionOutPayload> envelope =
-                codec.readEnvelope(message, INTERACTION_ENVELOPE_TYPE);
-        InteractionOutPayload payload = envelope.payload();
-        Optional<Product> productOpt = loadProduct(payload.skuId());
+        long startNanos = System.nanoTime();
+        try {
+            EventEnvelope<InteractionOutPayload> envelope =
+                    codec.readEnvelope(message, INTERACTION_ENVELOPE_TYPE);
+            InteractionOutPayload payload = envelope.payload();
+            Optional<Product> productOpt = loadProduct(payload.skuId());
 
-        AdviceOutPayload outPayload;
-        if (productOpt.isEmpty()) {
-            outPayload =
-                    AdviceOutPayload.noAdvice(
-                            AdviceSource.SELLING_POINT, "Product not found: " + payload.skuId());
-        } else {
-            Product product = productOpt.get();
-            SellingPointMatch match =
-                    sellingPointMatcher.match(product, payload.toInteractionResult());
-            outPayload = toAdviceOut(product, match);
+            AdviceOutPayload outPayload;
+            if (productOpt.isEmpty()) {
+                outPayload =
+                        AdviceOutPayload.noAdvice(
+                                AdviceSource.SELLING_POINT,
+                                "Product not found: " + payload.skuId());
+            } else {
+                Product product = productOpt.get();
+                SellingPointMatch match =
+                        sellingPointMatcher.match(product, payload.toInteractionResult());
+                outPayload = toAdviceOut(product, match);
+            }
+
+            EventEnvelope<AdviceOutPayload> outEnvelope = envelope.withPayload(outPayload);
+            publisher.publish(KafkaTopics.LIVE_ADVICE_OUT, outEnvelope);
+        } finally {
+            metrics.recordNodeLatency(
+                    PipelineMetrics.NODE_SELLING_POINT, System.nanoTime() - startNanos);
         }
-
-        EventEnvelope<AdviceOutPayload> outEnvelope =
-                new EventEnvelope<>(envelope.eventId(), outPayload);
-        publisher.publish(KafkaTopics.LIVE_ADVICE_OUT, outEnvelope);
     }
 
     private Optional<Product> loadProduct(String skuId) {

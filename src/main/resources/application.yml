@@ -29,7 +29,15 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+
 teleprompter:
+  features:
+    llm-enabled: ${TELEPROMPTER_LLM_ENABLED:true}
   banned-words:
     preload-on-startup: true
   interaction:
@@ -63,4 +71,4 @@ teleprompter:
       - google/gemma-4-31b-it:free
       - openrouter/free
     max-tokens: 1024
-    timeout-seconds: 30
+    timeout-ms: ${TELEPROMPTER_LLM_TIMEOUT_MS:2500}

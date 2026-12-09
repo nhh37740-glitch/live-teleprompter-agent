@@ -14,6 +14,7 @@ import com.teleprompter.decision.SelectedAdvice;
 import com.teleprompter.persistence.PromptHistoryRecord;
 import com.teleprompter.persistence.PromptHistoryRepository;
 import com.teleprompter.promptgen.DraftPrompt;
+import com.teleprompter.promptgen.OpenRouterPromptGenerator;
 import com.teleprompter.promptgen.PromptGenerator;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,13 +23,16 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 @Component
+@EnableConfigurationProperties(TeleprompterFeatureProperties.class)
 public class DecisionCompliancePipelineNode {
 
     private static final Logger log = LoggerFactory.getLogger(DecisionCompliancePipelineNode.class);
@@ -44,6 +48,8 @@ public class DecisionCompliancePipelineNode {
     private final PromptHistoryRepository promptHistoryRepository;
     private final KafkaEventPublisher publisher;
     private final EnvelopeJsonCodec codec;
+    private final PipelineMetrics metrics;
+    private final TeleprompterFeatureProperties featureProperties;
 
     public DecisionCompliancePipelineNode(
             StringRedisTemplate redisTemplate,
@@ -52,7 +58,9 @@ public class DecisionCompliancePipelineNode {
             ComplianceGuard complianceGuard,
             PromptHistoryRepository promptHistoryRepository,
             KafkaEventPublisher publisher,
-            EnvelopeJsonCodec codec) {
+            EnvelopeJsonCodec codec,
+            PipelineMetrics metrics,
+            TeleprompterFeatureProperties featureProperties) {
         this.redisTemplate =
                 Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
         this.decisionHub = Objects.requireNonNull(decisionHub, "decisionHub must not be null");
@@ -65,6 +73,9 @@ public class DecisionCompliancePipelineNode {
                         promptHistoryRepository, "promptHistoryRepository must not be null");
         this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
+        this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
+        this.featureProperties =
+                Objects.requireNonNull(featureProperties, "featureProperties must not be null");
     }
 
     @KafkaListener(topics = KafkaTopics.LIVE_ADVICE_OUT, groupId = "decision-group")
@@ -97,9 +108,19 @@ public class DecisionCompliancePipelineNode {
             return;
         }
 
-        Map<AdviceSource, AdviceOutPayload> joinedPayloads = extractJoinedPayloads(joined);
-        List<LiveAdvice> proposals = extractProposals(joinedPayloads);
-        DecisionResult decision = decisionHub.decide(proposals);
+        long decisionStartNanos = System.nanoTime();
+        long decisionElapsedNanos;
+        Map<AdviceSource, AdviceOutPayload> joinedPayloads;
+        DecisionResult decision;
+        try {
+            joinedPayloads = extractJoinedPayloads(joined);
+            List<LiveAdvice> proposals = extractProposals(joinedPayloads);
+            decision = decisionHub.decide(proposals);
+        } finally {
+            decisionElapsedNanos = System.nanoTime() - decisionStartNanos;
+            metrics.recordNodeLatency(PipelineMetrics.NODE_DECISION, decisionElapsedNanos);
+        }
+
         SelectedAdvice selected;
         switch (decision) {
             case NoActionNeeded(String reason) -> {
@@ -135,8 +156,50 @@ public class DecisionCompliancePipelineNode {
         Long previousSeq = readLatestSeq(eventId.roomId());
         boolean updatedSeq = false;
         try {
-            DraftPrompt draft = promptGenerator.generate(selected);
-            ComplianceResult compliance = complianceGuard.check(draft.suggestedScript());
+            long llmStartNanos = System.nanoTime();
+            long llmElapsedNanos;
+            boolean llmFallback = false;
+            DraftPrompt draft;
+            try {
+                if (!featureProperties.isLlmEnabled()) {
+                    llmFallback = true;
+                    metrics.incrementLlmFallback();
+                    draft = OpenRouterPromptGenerator.buildFallbackDraft(selected);
+                    log.info(
+                            "LLM feature disabled; using local fallback for roomId={}, eventId={}, seq={}",
+                            eventId.roomId(),
+                            eventId.eventId(),
+                            eventId.seq());
+                } else {
+                    try {
+                        draft = promptGenerator.generate(selected);
+                    } catch (RuntimeException ex) {
+                        llmFallback = true;
+                        metrics.incrementLlmFallback();
+                        draft = OpenRouterPromptGenerator.buildFallbackDraft(selected);
+                        log.warn(
+                                "LLM generation failed; degraded to local fallback for roomId={}, eventId={}, seq={}: {}",
+                                eventId.roomId(),
+                                eventId.eventId(),
+                                eventId.seq(),
+                                ex.getMessage());
+                    }
+                }
+            } finally {
+                llmElapsedNanos = System.nanoTime() - llmStartNanos;
+                metrics.recordNodeLatency(PipelineMetrics.NODE_LLM, llmElapsedNanos);
+            }
+
+            long complianceStartNanos = System.nanoTime();
+            long complianceElapsedNanos;
+            ComplianceResult compliance;
+            try {
+                compliance = complianceGuard.check(draft.suggestedScript());
+            } finally {
+                complianceElapsedNanos = System.nanoTime() - complianceStartNanos;
+                metrics.recordNodeLatency(PipelineMetrics.NODE_COMPLIANCE, complianceElapsedNanos);
+            }
+
             String finalScript;
             String complianceStatus;
             List<String> hitBannedWords;
@@ -150,6 +213,7 @@ public class DecisionCompliancePipelineNode {
                     finalScript = cleanText;
                     complianceStatus = "REPLACED";
                     hitBannedWords = words;
+                    metrics.incrementComplianceReplaced();
                 }
             }
 
@@ -180,9 +244,23 @@ public class DecisionCompliancePipelineNode {
                             complianceStatus,
                             hitBannedWords,
                             Instant.now());
-            EventEnvelope<PromptOutPayload> outEnvelope = new EventEnvelope<>(eventId, outPayload);
+            EventEnvelope<PromptOutPayload> outEnvelope = envelope.withPayload(outPayload);
             publisher.publish(KafkaTopics.LIVE_PROMPT_OUT, outEnvelope);
             redisTemplate.delete(joinKey);
+
+            long totalLatencyMs =
+                    Math.max(0L, System.currentTimeMillis() - envelope.ingestedAtEpochMs());
+            log.info(
+                    "prompt_completed roomId={} eventId={} seq={} totalMs={} decisionMs={} llmMs={} complianceMs={} llmFallback={} complianceStatus={}",
+                    eventId.roomId(),
+                    eventId.eventId(),
+                    eventId.seq(),
+                    totalLatencyMs,
+                    TimeUnit.NANOSECONDS.toMillis(decisionElapsedNanos),
+                    TimeUnit.NANOSECONDS.toMillis(llmElapsedNanos),
+                    TimeUnit.NANOSECONDS.toMillis(complianceElapsedNanos),
+                    llmFallback,
+                    complianceStatus);
         } catch (RuntimeException ex) {
             redisTemplate.delete(cooldownKey);
             if (updatedSeq) {
