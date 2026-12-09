@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Live Teleprompter Console</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'Fira Code', 'ui-monospace', 'SFMono-Regular', 'monospace']
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            background-color: #09090b;
+            background-image:
+                radial-gradient(ellipse 80% 40% at 50% -10%, rgba(16, 185, 129, 0.08), transparent),
+                radial-gradient(ellipse 60% 35% at 85% 0%, rgba(99, 102, 241, 0.07), transparent);
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272a;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3f3f46;
+        }
+
+        @keyframes promptReveal {
+            0% {
+                opacity: 0;
+                transform: translateY(8px) scale(0.99);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        .prompt-reveal {
+            animation: promptReveal 260ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes toastIn {
+            0% {
+                opacity: 0;
+                transform: translateY(10px) scale(0.96);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        .toast-in {
+            animation: toastIn 200ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 antialiased min-h-screen flex flex-col selection:bg-emerald-500/20 selection:text-emerald-200">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
+        <div class="max-w-[1680px] mx-auto px-4 sm:px-6 h-16 flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500/20 to-indigo-500/20 border border-zinc-700/80 flex items-center justify-center shadow-inner">
+                    <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-zinc-50">
+                            Live Teleprompter Console
+                        </h1>
+                        <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800">
+                            ON AIR
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-zinc-500 hidden md:block">
+                        直播电商实时提词导播台 · Kafka / Redis / SSE / Actuator
+                    </p>
+                </div>
+            </div>
+
+            <!-- Room Controls + SSE Status -->
+            <div class="flex items-center gap-2.5 sm:gap-3">
+                <div class="flex items-center bg-zinc-900/90 border border-zinc-800 rounded-lg px-2.5 h-9 focus-within:border-zinc-600 transition-colors">
+                    <i data-lucide="hash" class="w-3.5 h-3.5 text-zinc-500 mr-1.5"></i>
+                    <label for="roomIdInput" class="text-xs text-zinc-500 mr-2 hidden sm:inline">房间号</label>
+                    <input
+                        id="roomIdInput"
+                        type="text"
+                        value="room-01"
+                        spellcheck="false"
+                        class="bg-transparent text-xs sm:text-sm font-mono text-zinc-100 w-24 sm:w-32 focus:outline-none"
+                        placeholder="room-01"
+                    />
+                </div>
+
+                <!-- Breathing SSE Status Pill -->
+                <div
+                    id="sseStatusBadge"
+                    class="inline-flex items-center gap-2 h-9 px-3 rounded-lg bg-zinc-900/90 border border-zinc-800 text-xs font-medium text-zinc-300"
+                >
+                    <span class="relative flex h-2.5 w-2.5">
+                        <span id="ssePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                        <span id="sseDot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400"></span>
+                    </span>
+                    <span id="sseStatusText">连接中</span>
+                </div>
+
+                <!-- Reconnect Button -->
+                <button
+                    id="reconnectBtn"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 active:bg-zinc-800/80 border border-zinc-800 hover:border-zinc-700 text-xs font-medium text-zinc-200 transition-colors cursor-pointer"
+                >
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-zinc-400"></i>
+                    <span class="hidden sm:inline">重连 SSE</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main 3-Column Broadcast Grid -->
+    <main class="flex-1 max-w-[1680px] w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+
+        <!-- LEFT COLUMN (4 cols): Mock Danmaku / Snapshot Sender -->
+        <section class="lg:col-span-4 flex flex-col gap-4 min-h-0">
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-4 flex-1 backdrop-blur-sm">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="send" class="w-4 h-4 text-indigo-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">模拟弹幕发包区</h2>
+                    </div>
+                    <span class="inline-flex items-center gap-1.5 text-[11px] font-mono text-zinc-400 bg-zinc-950/90 border border-zinc-800 px-2 py-0.5 rounded-md">
+                        <span>next seq:</span>
+                        <strong id="seqBadge" class="text-emerald-400">1</strong>
+                    </span>
+                </div>
+
+                <!-- 4 One-Click Scenario Presets -->
+                <div>
+                    <div class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 mb-2">
+                        一键场景预设
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            data-scenario="oilControlSpam"
+                            class="scenario-btn group text-left p-2.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800 hover:border-emerald-500/40 transition-all cursor-pointer"
+                        >
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                    <i data-lucide="droplets" class="w-3.5 h-3.5"></i>
+                                </span>
+                                <span class="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300">SKU 12345</span>
+                            </div>
+                            <div class="text-xs font-medium text-zinc-100">控油精华 · 油皮刷屏</div>
+                            <div class="text-[11px] text-zinc-500 mt-0.5 truncate">3x 油皮能用吗？</div>
+                        </button>
+
+                        <button
+                            type="button"
+                            data-scenario="priceObjection"
+                            class="scenario-btn group text-left p-2.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800 hover:border-amber-500/40 transition-all cursor-pointer"
+                        >
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                                    <i data-lucide="badge-yen" class="w-3.5 h-3.5"></i>
+                                </span>
+                                <span class="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300">负面异议</span>
+                            </div>
+                            <div class="text-xs font-medium text-zinc-100">价格太贵 · 吐槽回应</div>
+                            <div class="text-[11px] text-zinc-500 mt-0.5 truncate">价格太贵了 / 不划算</div>
+                        </button>
+
+                        <button
+                            type="button"
+                            data-scenario="highIntentLink"
+                            class="scenario-btn group text-left p-2.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800 hover:border-rose-500/40 transition-all cursor-pointer"
+                        >
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                                    <i data-lucide="flame" class="w-3.5 h-3.5"></i>
+                                </span>
+                                <span class="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300">促单切换</span>
+                            </div>
+                            <div class="text-xs font-medium text-zinc-100">刷屏上链接 · 促单</div>
+                            <div class="text-[11px] text-zinc-500 mt-0.5 truncate">上链接 / 怎么买 / 拍两瓶</div>
+                        </button>
+
+                        <button
+                            type="button"
+                            data-scenario="casualChatter"
+                            class="scenario-btn group text-left p-2.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800 hover:border-sky-500/40 transition-all cursor-pointer"
+                        >
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                                    <i data-lucide="message-circle-off" class="w-3.5 h-3.5"></i>
+                                </span>
+                                <span class="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300">静默过滤</span>
+                            </div>
+                            <div class="text-xs font-medium text-zinc-100">闲聊家常 · 不打断</div>
+                            <div class="text-[11px] text-zinc-500 mt-0.5 truncate">衣服真好看 / BGM 叫啥</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Editable JSON Snapshot Editor -->
+                <div class="flex-1 flex flex-col min-h-[260px]">
+                    <div class="flex items-center justify-between mb-2">
+                        <label for="snapshotEditor" class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                            请求快照 JSON · POST /api/live/snapshots
+                        </label>
+                        <button
+                            id="formatJsonBtn"
+                            type="button"
+                            class="text-[11px] text-zinc-400 hover:text-zinc-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                            <i data-lucide="braces" class="w-3 h-3"></i>
+                            格式化
+                        </button>
+                    </div>
+                    <textarea
+                        id="snapshotEditor"
+                        spellcheck="false"
+                        class="flex-1 w-full rounded-lg bg-zinc-950 border border-zinc-800 focus:border-zinc-600 focus:outline-none p-3 font-mono text-xs leading-relaxed text-zinc-200 resize-none"
+                    ></textarea>
+                </div>
+
+                <!-- Send Action -->
+                <div class="flex items-center gap-2 pt-1">
+                    <button
+                        id="sendSnapshotBtn"
+                        type="button"
+                        class="flex-1 inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-zinc-100 hover:bg-white active:bg-zinc-200 text-zinc-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        <i data-lucide="zap" class="w-4 h-4"></i>
+                        <span>发送模拟快照</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- CENTER COLUMN (5 cols): Main Anchor Teleprompter Screen -->
+        <section class="lg:col-span-5 flex flex-col gap-4 min-h-0">
+            <!-- Hero Teleprompter Card -->
+            <div
+                id="heroPromptCard"
+                class="relative overflow-hidden bg-zinc-900/80 border border-zinc-800 rounded-xl p-5 sm:p-6 flex flex-col justify-between min-h-[290px] backdrop-blur-sm"
+            >
+                <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent"></div>
+
+                <!-- Card Header -->
+                <div class="flex items-center justify-between gap-2 mb-4">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="monitor-play" class="w-4 h-4 text-emerald-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">主播实时提词屏</h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span
+                            id="heroPriorityBadge"
+                            class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border"
+                        ></span>
+                        <span id="heroTimestamp" class="text-[11px] font-mono text-zinc-500"></span>
+                    </div>
+                </div>
+
+                <!-- Large High-Contrast Script Display -->
+                <div id="heroContent" class="flex-1 flex flex-col justify-center py-3">
+                    <div id="heroEmptyState" class="text-center py-8">
+                        <div class="w-11 h-11 rounded-xl bg-zinc-950 border border-zinc-800 mx-auto mb-3 flex items-center justify-center">
+                            <i data-lucide="sparkles" class="w-5 h-5 text-zinc-600"></i>
+                        </div>
+                        <p class="text-sm font-medium text-zinc-400">等待实时提词推送…</p>
+                        <p class="text-xs text-zinc-600 mt-1">
+                            在左侧点击一键场景或发送快照，合规划术将即时上屏
+                        </p>
+                    </div>
+
+                    <div id="heroScriptWrapper" class="hidden space-y-5">
+                        <p
+                            id="heroFinalScript"
+                            class="text-2xl sm:text-[28px] font-semibold leading-[1.55] tracking-tight text-zinc-50"
+                        ></p>
+
+                        <!-- Action Advice Capsule -->
+                        <div class="inline-flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-200 max-w-full">
+                            <span class="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 shrink-0">
+                                <i data-lucide="clapperboard" class="w-3 h-3"></i>
+                            </span>
+                            <div class="text-xs sm:text-sm leading-snug">
+                                <span class="text-emerald-400/90 font-semibold mr-1.5">动作建议</span>
+                                <span id="heroActionAdvice" class="text-zinc-100"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scrollable Prompt History Timeline -->
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col flex-1 min-h-[260px] max-h-[420px] backdrop-blur-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="history" class="w-4 h-4 text-zinc-400"></i>
+                        <h3 class="text-sm font-semibold text-zinc-100">提词时间轴</h3>
+                        <span
+                            id="historyCountBadge"
+                            class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-400"
+                        >0</span>
+                    </div>
+                    <button
+                        id="clearHistoryBtn"
+                        type="button"
+                        class="text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
+                    >
+                        清空记录
+                    </button>
+                </div>
+
+                <div id="historyTimeline" class="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                    <div id="historyEmpty" class="h-full flex items-center justify-center text-xs text-zinc-600 py-10">
+                        暂无历史提词记录
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT COLUMN (3 cols): Compliance Inspector + Live Actuator Metrics -->
+        <section class="lg:col-span-3 flex flex-col gap-4 min-h-0">
+            <!-- Top Half: Compliance Inspector -->
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3.5 backdrop-blur-sm">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">合规透视</h2>
+                    </div>
+                    <span id="complianceBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-950 text-zinc-500 border border-zinc-800">
+                        待检测
+                    </span>
+                </div>
+
+                <!-- Hit Banned Words Area -->
+                <div id="bannedWordsBox" class="hidden rounded-lg bg-amber-500/10 border border-amber-500/25 p-2.5">
+                    <div class="flex items-center gap-1.5 text-[11px] font-medium text-amber-300 mb-1.5">
+                        <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+                        <span>命中并已替换违禁词</span>
+                    </div>
+                    <div id="bannedWordsList" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <!-- Trigger Reason -->
+                <div class="rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-3">
+                    <div class="text-[11px] text-zinc-500 mb-1">触发原因</div>
+                    <div id="inspectTriggerReason" class="text-xs text-zinc-200 leading-relaxed">
+                        --
+                    </div>
+                </div>
+
+                <!-- Event Metadata -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-2.5 min-w-0">
+                        <div class="text-[10px] uppercase tracking-wider text-zinc-500 mb-0.5">eventId</div>
+                        <div id="inspectEventId" class="text-[11px] font-mono text-zinc-300 truncate" title="--">--</div>
+                    </div>
+                    <div class="rounded-lg bg-zinc-950/80 border border-zinc-800/80 p-2.5">
+                        <div class="text-[10px] uppercase tracking-wider text-zinc-500 mb-0.5">seq</div>
+                        <div id="inspectSeq" class="text-xs font-mono font-semibold text-zinc-200 tabular-nums">--</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Half: Live Actuator Metrics Panel -->
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3.5 flex-1 backdrop-blur-sm">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="activity" class="w-4 h-4 text-indigo-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">实时监控面板</h2>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-[10px] font-mono text-zinc-500">
+                        <span id="metricsPollDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        <span id="metricsLastUpdated">3s 轮询</span>
+                    </div>
+                </div>
+
+                <!-- Counter KPI Cards -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-3">
+                        <div class="flex items-center justify-between text-[11px] text-zinc-500 mb-1">
+                            <span>违禁词拦截</span>
+                            <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-400/80"></i>
+                        </div>
+                        <div id="metricComplianceReplaced" class="text-xl font-semibold font-mono text-amber-300 tabular-nums">--</div>
+                        <div class="text-[10px] text-zinc-600 mt-0.5 truncate">replaced.count</div>
+                    </div>
+
+                    <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-3">
+                        <div class="flex items-center justify-between text-[11px] text-zinc-500 mb-1">
+                            <span>LLM 降级次数</span>
+                            <i data-lucide="cpu" class="w-3.5 h-3.5 text-rose-400/80"></i>
+                        </div>
+                        <div id="metricLlmFallback" class="text-xl font-semibold font-mono text-rose-300 tabular-nums">--</div>
+                        <div class="text-[10px] text-zinc-600 mt-0.5 truncate">fallback.count</div>
+                    </div>
+                </div>
+
+                <!-- Node Average Latency Cards -->
+                <div class="flex-1 flex flex-col">
+                    <div class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 mb-2">
+                        各节点平均耗时 (ms)
+                    </div>
+                    <div id="nodeLatencyGrid" class="grid grid-cols-2 gap-2">
+                        <!-- Rendered dynamically for the 6 nodes -->
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const NODES = [
+                { key: 'interaction', label: 'interaction' },
+                { key: 'sellingpoint', label: 'sellingpoint' },
+                { key: 'stage', label: 'stage' },
+                { key: 'decision', label: 'decision' },
+                { key: 'llm', label: 'llm' },
+                { key: 'compliance', label: 'compliance' }
+            ];
+
+            const SCENARIOS = {
+                oilControlSpam: {
+                    label: '控油精华 · 油皮刷屏',
+                    payload: {
+                        messages: ['油皮能用吗？', '油皮能用吗？', '油皮能用吗？'],
+                        onlineUsers: 1200,
+                        clickTrendDirection: 'UP',
+                        clickTrendDelta: 0.18,
+                        conversionRate: 0.12,
+                        currentStage: 'PRODUCT_PITCH',
+                        elapsedSeconds: 120,
+                        plannedSeconds: 300,
+                        currentProductId: '12345'
+                    }
+                },
+                priceObjection: {
+                    label: '价格太贵 · 负面吐槽',
+                    payload: {
+                        messages: ['价格太贵了', '199有点贵', '太贵了不划算'],
+                        onlineUsers: 850,
+                        clickTrendDirection: 'DOWN',
+                        clickTrendDelta: 0.12,
+                        conversionRate: 0.05,
+                        currentStage: 'PRODUCT_PITCH',
+                        elapsedSeconds: 150,
+                        plannedSeconds: 300,
+                        currentProductId: '12345'
+                    }
+                },
+                highIntentLink: {
+                    label: '刷屏上链接 · 高意向促单',
+                    payload: {
+                        messages: ['上链接', '怎么买？', '快上链接', '马上拍两瓶'],
+                        onlineUsers: 2100,
+                        clickTrendDirection: 'UP',
+                        clickTrendDelta: 0.35,
+                        conversionRate: 0.28,
+                        currentStage: 'PRODUCT_PITCH',
+                        elapsedSeconds: 140,
+                        plannedSeconds: 300,
+                        currentProductId: '12345'
+                    }
+                },
+                casualChatter: {
+                    label: '闲聊家常 · 静默不打断',
+                    payload: {
+                        messages: ['主播今天衣服真好看', '背景音乐叫什么名字？'],
+                        onlineUsers: 600,
+                        clickTrendDirection: 'FLAT',
+                        clickTrendDelta: 0.0,
+                        conversionRate: 0.04,
+                        currentStage: 'PRODUCT_PITCH',
+                        elapsedSeconds: 60,
+                        plannedSeconds: 300,
+                        currentProductId: '12345'
+                    }
+                }
+            };
+
+            function seqStorageKey(roomId) {
+                return `teleprompter:nextSeq:${roomId}`;
+            }
+
+            function allocateNextSeq(roomId, minSeq) {
+                let stored = 0;
+                try {
+                    stored = Number(window.localStorage.getItem(seqStorageKey(roomId)) || 0);
+                } catch (_ignored) {
+                    stored = 0;
+                }
+                const candidate = Math.max(
+                    Number.isFinite(stored) ? stored : 0,
+                    Number.isFinite(minSeq) ? minSeq : 0,
+                    Date.now()
+                );
+                try {
+                    window.localStorage.setItem(seqStorageKey(roomId), String(candidate));
+                } catch (_ignored) {
+                    // Ignore storage quota or private mode restrictions
+                }
+                return candidate;
+            }
+
+            const state = {
+                roomId: 'room-01',
+                nextSeq: allocateNextSeq('room-01', 1),
+                activeScenario: 'oilControlSpam',
+                eventSource: null,
+                history: [],
+                seenEventIds: new Set(),
+                selectedEventId: null,
+                metricsTimer: null,
+                pollingMetrics: false
+            };
+
+            const els = {
+                roomIdInput: document.getElementById('roomIdInput'),
+                ssePing: document.getElementById('ssePing'),
+                sseDot: document.getElementById('sseDot'),
+                sseStatusText: document.getElementById('sseStatusText'),
+                reconnectBtn: document.getElementById('reconnectBtn'),
+                seqBadge: document.getElementById('seqBadge'),
+                snapshotEditor: document.getElementById('snapshotEditor'),
+                formatJsonBtn: document.getElementById('formatJsonBtn'),
+                sendSnapshotBtn: document.getElementById('sendSnapshotBtn'),
+                heroEmptyState: document.getElementById('heroEmptyState'),
+                heroScriptWrapper: document.getElementById('heroScriptWrapper'),
+                heroFinalScript: document.getElementById('heroFinalScript'),
+                heroActionAdvice: document.getElementById('heroActionAdvice'),
+                heroPriorityBadge: document.getElementById('heroPriorityBadge'),
+                heroTimestamp: document.getElementById('heroTimestamp'),
+                historyCountBadge: document.getElementById('historyCountBadge'),
+                historyTimeline: document.getElementById('historyTimeline'),
+                clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+                complianceBadge: document.getElementById('complianceBadge'),
+                bannedWordsBox: document.getElementById('bannedWordsBox'),
+                bannedWordsList: document.getElementById('bannedWordsList'),
+                inspectTriggerReason: document.getElementById('inspectTriggerReason'),
+                inspectEventId: document.getElementById('inspectEventId'),
+                inspectSeq: document.getElementById('inspectSeq'),
+                metricsPollDot: document.getElementById('metricsPollDot'),
+                metricsLastUpdated: document.getElementById('metricsLastUpdated'),
+                metricComplianceReplaced: document.getElementById('metricComplianceReplaced'),
+                metricLlmFallback: document.getElementById('metricLlmFallback'),
+                nodeLatencyGrid: document.getElementById('nodeLatencyGrid'),
+                toastContainer: document.getElementById('toastContainer')
+            };
+
+            function escapeHtml(value) {
+                return String(value ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function formatClock(isoString) {
+                const date = isoString ? new Date(isoString) : new Date();
+                if (Number.isNaN(date.getTime())) {
+                    return '--:--:--';
+                }
+                return date.toLocaleTimeString('zh-CN', { hour12: false });
+            }
+
+            function showToast(title, detail, type) {
+                const palette = {
+                    success: 'bg-zinc-900/95 border-emerald-500/40 text-emerald-200',
+                    error: 'bg-zinc-900/95 border-rose-500/40 text-rose-200',
+                    info: 'bg-zinc-900/95 border-zinc-700 text-zinc-200'
+                };
+                const iconName = type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-circle' : 'info';
+                const toast = document.createElement('div');
+                toast.className = `toast-in pointer-events-auto rounded-xl border px-3.5 py-2.5 shadow-2xl backdrop-blur-md flex items-start gap-2.5 ${palette[type] || palette.info}`;
+                toast.innerHTML = `
+                    <i data-lucide="${iconName}" class="w-4 h-4 mt-0.5 shrink-0"></i>
+                    <div class="min-w-0">
+                        <div class="text-xs font-semibold">${escapeHtml(title)}</div>
+                        ${detail ? `<div class="text-[11px] text-zinc-400 mt-0.5 break-all">${escapeHtml(detail)}</div>` : ''}
+                    </div>
+                `;
+                els.toastContainer.appendChild(toast);
+                if (window.lucide) {
+                    window.lucide.createIcons({ nodes: [toast] });
+                }
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transition = 'opacity 200ms ease';
+                    setTimeout(() => toast.remove(), 220);
+                }, 3200);
+            }
+
+            function updateSseStatus(status) {
+                if (status === 'connected') {
+                    els.ssePing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
+                    els.sseDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400';
+                    els.sseStatusText.textContent = 'SSE 已连接';
+                    els.sseStatusText.className = 'text-emerald-300';
+                } else if (status === 'connecting') {
+                    els.ssePing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75';
+                    els.sseDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400';
+                    els.sseStatusText.textContent = '连接中';
+                    els.sseStatusText.className = 'text-amber-300';
+                } else {
+                    els.ssePing.className = 'hidden';
+                    els.sseDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500';
+                    els.sseStatusText.textContent = '已断开';
+                    els.sseStatusText.className = 'text-rose-300';
+                }
+            }
+
+            function buildSnapshotObject(scenarioKey) {
+                const preset = SCENARIOS[scenarioKey] || SCENARIOS.oilControlSpam;
+                return {
+                    roomId: state.roomId,
+                    eventId: '',
+                    seq: state.nextSeq,
+                    ...preset.payload
+                };
+            }
+
+            function applyScenario(scenarioKey) {
+                state.activeScenario = scenarioKey;
+                const snapshotObj = buildSnapshotObject(scenarioKey);
+                els.snapshotEditor.value = JSON.stringify(snapshotObj, null, 2);
+                document.querySelectorAll('.scenario-btn').forEach((btn) => {
+                    const active = btn.dataset.scenario === scenarioKey;
+                    btn.classList.toggle('border-zinc-500', active);
+                    btn.classList.toggle('bg-zinc-800/80', active);
+                });
+            }
+
+            function syncEditorRoomAndSeq() {
+                els.seqBadge.textContent = String(state.nextSeq);
+                try {
+                    const parsed = JSON.parse(els.snapshotEditor.value);
+                    parsed.roomId = state.roomId;
+                    parsed.seq = state.nextSeq;
+                    els.snapshotEditor.value = JSON.stringify(parsed, null, 2);
+                } catch (_err) {
+                    // Keep user's in-progress manual JSON edits intact
+                }
+            }
+
+            function resetRoomPresentation() {
+                state.history = [];
+                state.seenEventIds.clear();
+                state.selectedEventId = null;
+                renderHistoryTimeline();
+                renderComplianceInspector(null);
+                els.heroEmptyState.classList.remove('hidden');
+                els.heroScriptWrapper.classList.add('hidden');
+                els.heroPriorityBadge.classList.add('hidden');
+                els.heroTimestamp.textContent = '';
+            }
+
+            function connectSse(showNotification) {
+                const candidate = els.roomIdInput.value.trim() || 'room-01';
+                els.roomIdInput.value = candidate;
+                const roomChanged = candidate !== state.roomId;
+                state.roomId = candidate;
+                if (roomChanged) {
+                    state.nextSeq = allocateNextSeq(state.roomId, 1);
+                    resetRoomPresentation();
+                    syncEditorRoomAndSeq();
+                }
+
+                if (state.eventSource) {
+                    state.eventSource.close();
+                    state.eventSource = null;
+                }
+
+                updateSseStatus('connecting');
+                const streamUrl = `/api/live/stream/${encodeURIComponent(state.roomId)}`;
+                const es = new EventSource(streamUrl);
+                state.eventSource = es;
+
+                es.onopen = () => {
+                    if (state.eventSource !== es) {
+                        return;
+                    }
+                    updateSseStatus('connected');
+                    if (showNotification) {
+                        showToast('SSE 已连接', `房间 ${state.roomId} 实时订阅中`, 'success');
+                    }
+                };
+
+                es.addEventListener('teleprompter', (event) => {
+                    if (state.eventSource !== es) {
+                        return;
+                    }
+                    handleIncomingPrompt(event.data);
+                });
+
+                es.onmessage = (event) => {
+                    if (state.eventSource !== es) {
+                        return;
+                    }
+                    if (event.data) {
+                        handleIncomingPrompt(event.data);
+                    }
+                };
+
+                es.onerror = () => {
+                    if (state.eventSource !== es) {
+                        return;
+                    }
+                    if (es.readyState === EventSource.CLOSED) {
+                        updateSseStatus('disconnected');
+                    } else {
+                        updateSseStatus('connecting');
+                    }
+                };
+            }
+
+            function handleIncomingPrompt(rawData) {
+                let prompt;
+                try {
+                    prompt = JSON.parse(rawData);
+                } catch (err) {
+                    console.warn('Ignored non-JSON SSE frame:', rawData, err);
+                    return;
+                }
+                if (!prompt || !prompt.finalScript) {
+                    return;
+                }
+                if (prompt.eventId && state.seenEventIds.has(prompt.eventId)) {
+                    return;
+                }
+                if (prompt.eventId) {
+                    state.seenEventIds.add(prompt.eventId);
+                }
+                if (typeof prompt.seq === 'number' && Number.isFinite(prompt.seq) && prompt.seq >= state.nextSeq) {
+                    state.nextSeq = allocateNextSeq(state.roomId, prompt.seq + 1);
+                    syncEditorRoomAndSeq();
+                }
+
+                state.history.unshift(prompt);
+                if (state.history.length > 50) {
+                    state.history.pop();
+                }
+                state.selectedEventId = prompt.eventId;
+
+                renderHeroPrompt(prompt);
+                renderComplianceInspector(prompt);
+                renderHistoryTimeline();
+                pollMetrics();
+            }
+
+            function getPriorityStyle(priority) {
+                switch (String(priority || '').toUpperCase()) {
+                    case 'HIGH':
+                        return {
+                            label: 'HIGH · 紧急提词',
+                            badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+                            dot: 'bg-rose-400'
+                        };
+                    case 'MEDIUM':
+                        return {
+                            label: 'MEDIUM · 标准建议',
+                            badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+                            dot: 'bg-amber-400'
+                        };
+                    default:
+                        return {
+                            label: 'LOW · 常规参考',
+                            badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+                            dot: 'bg-sky-400'
+                        };
+                }
+            }
+
+            function renderHeroPrompt(prompt) {
+                els.heroEmptyState.classList.add('hidden');
+                els.heroScriptWrapper.classList.remove('hidden');
+                els.heroScriptWrapper.classList.remove('prompt-reveal');
+                void els.heroScriptWrapper.offsetWidth;
+                els.heroScriptWrapper.classList.add('prompt-reveal');
+
+                els.heroFinalScript.textContent = prompt.finalScript;
+                els.heroActionAdvice.textContent = prompt.actionAdvice || '保持镜头互动节奏';
+
+                const style = getPriorityStyle(prompt.priority);
+                els.heroPriorityBadge.textContent = style.label;
+                els.heroPriorityBadge.className = `inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${style.badge}`;
+                els.heroTimestamp.textContent = formatClock(prompt.createdAt);
+            }
+
+            function renderComplianceInspector(prompt) {
+                if (!prompt) {
+                    els.complianceBadge.textContent = '待检测';
+                    els.complianceBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-950 text-zinc-500 border border-zinc-800';
+                    els.bannedWordsBox.classList.add('hidden');
+                    els.inspectTriggerReason.textContent = '--';
+                    els.inspectEventId.textContent = '--';
+                    els.inspectEventId.title = '--';
+                    els.inspectSeq.textContent = '--';
+                    return;
+                }
+
+                const status = String(prompt.complianceStatus || 'PASSED').toUpperCase();
+                if (status === 'REPLACED') {
+                    els.complianceBadge.textContent = '已替换违禁词';
+                    els.complianceBadge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+                    const words = Array.isArray(prompt.hitBannedWords) ? prompt.hitBannedWords : [];
+                    if (words.length > 0) {
+                        els.bannedWordsBox.classList.remove('hidden');
+                        els.bannedWordsList.innerHTML = words
+                            .map((w) => `<span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-amber-500/20 text-amber-200 border border-amber-500/35">${escapeHtml(w)}</span>`)
+                            .join('');
+                    } else {
+                        els.bannedWordsBox.classList.add('hidden');
+                    }
+                } else {
+                    els.complianceBadge.textContent = '合规通过';
+                    els.complianceBadge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+                    els.bannedWordsBox.classList.add('hidden');
+                }
+
+                els.inspectTriggerReason.textContent = prompt.triggerReason || '--';
+                els.inspectEventId.textContent = prompt.eventId || '--';
+                els.inspectEventId.title = prompt.eventId || '--';
+                els.inspectSeq.textContent = prompt.seq != null ? `#${prompt.seq}` : '--';
+            }
+
+            function renderHistoryTimeline() {
+                els.historyCountBadge.textContent = String(state.history.length);
+                if (state.history.length === 0) {
+                    els.historyTimeline.innerHTML = '<div class="h-full flex items-center justify-center text-xs text-zinc-600 py-10">暂无历史提词记录</div>';
+                    return;
+                }
+
+                els.historyTimeline.innerHTML = state.history
+                    .map((item, idx) => {
+                        const style = getPriorityStyle(item.priority);
+                        const isSelected = item.eventId === state.selectedEventId;
+                        const isReplaced = String(item.complianceStatus || '').toUpperCase() === 'REPLACED';
+                        const statusPill = isReplaced
+                            ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">已替换</span>'
+                            : '<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">通过</span>';
+
+                        return `
+                            <button
+                                type="button"
+                                data-history-index="${idx}"
+                                class="history-item w-full text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                                    isSelected
+                                        ? 'bg-zinc-800/80 border-zinc-600'
+                                        : 'bg-zinc-950/70 hover:bg-zinc-800/50 border-zinc-800/80'
+                                }"
+                            >
+                                <div class="flex items-center justify-between gap-2 mb-1.5">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="w-2 h-2 rounded-full shrink-0 ${style.dot}"></span>
+                                        <span class="text-[11px] font-mono text-zinc-400">seq #${escapeHtml(item.seq)}</span>
+                                        ${statusPill}
+                                    </div>
+                                    <span class="text-[10px] font-mono text-zinc-500 shrink-0">${escapeHtml(formatClock(item.createdAt))}</span>
+                                </div>
+                                <p class="text-xs text-zinc-100 leading-relaxed line-clamp-2">${escapeHtml(item.finalScript)}</p>
+                                <div class="text-[11px] text-zinc-500 mt-1.5 truncate">
+                                    动作：${escapeHtml(item.actionAdvice)}
+                                </div>
+                            </button>
+                        `;
+                    })
+                    .join('');
+
+                els.historyTimeline.querySelectorAll('.history-item').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const index = Number(btn.dataset.historyIndex);
+                        const selected = state.history[index];
+                        if (selected) {
+                            state.selectedEventId = selected.eventId;
+                            renderHeroPrompt(selected);
+                            renderComplianceInspector(selected);
+                            renderHistoryTimeline();
+                        }
+                    });
+                });
+            }
+
+            async function sendSnapshot() {
+                let parsed;
+                try {
+                    parsed = JSON.parse(els.snapshotEditor.value);
+                } catch (err) {
+                    showToast('JSON 格式错误', err.message, 'error');
+                    return;
+                }
+
+                if (!parsed.roomId || !String(parsed.roomId).trim()) {
+                    parsed.roomId = state.roomId;
+                }
+                if (parsed.roomId !== state.roomId) {
+                    els.roomIdInput.value = parsed.roomId;
+                    connectSse(false);
+                }
+
+                els.sendSnapshotBtn.disabled = true;
+                try {
+                    const response = await fetch('/api/live/snapshots', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(parsed)
+                    });
+
+                    const text = await response.text();
+                    let body = {};
+                    try {
+                        body = text ? JSON.parse(text) : {};
+                    } catch (_ignored) {
+                        body = { raw: text };
+                    }
+
+                    if (!response.ok) {
+                        showToast(`发送失败 (HTTP ${response.status})`, body.error || text || '请求被拒绝', 'error');
+                        return;
+                    }
+
+                    const sentSeq = Number(parsed.seq) || state.nextSeq;
+                    state.nextSeq = allocateNextSeq(
+                        parsed.roomId,
+                        Math.max(state.nextSeq + 1, sentSeq + 1)
+                    );
+                    syncEditorRoomAndSeq();
+                    showToast(
+                        `快照已受理 (seq #${body.seq ?? sentSeq})`,
+                        `roomId=${body.roomId ?? parsed.roomId} · eventId=${body.eventId ?? '--'}`,
+                        'success'
+                    );
+                } catch (err) {
+                    showToast('网络请求异常', err.message || '无法连接后端服务', 'error');
+                } finally {
+                    els.sendSnapshotBtn.disabled = false;
+                }
+            }
+
+            function initNodeLatencyCards() {
+                els.nodeLatencyGrid.innerHTML = NODES.map(
+                    (node) => `
+                        <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[11px] font-mono text-zinc-400 truncate">${escapeHtml(node.label)}</span>
+                                <span id="node-count-${node.key}" class="text-[10px] font-mono text-zinc-600">n=0</span>
+                            </div>
+                            <div class="flex items-baseline gap-1">
+                                <span id="node-avg-${node.key}" class="text-base font-semibold font-mono text-zinc-100 tabular-nums">--</span>
+                                <span class="text-[10px] text-zinc-500">ms</span>
+                            </div>
+                        </div>
+                    `
+                ).join('');
+            }
+
+            async function fetchJson(url) {
+                const res = await fetch(url, { cache: 'no-store' });
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                return res.json();
+            }
+
+            function readStatistic(metricJson, statName) {
+                if (!metricJson || !Array.isArray(metricJson.measurements)) {
+                    return null;
+                }
+                const found = metricJson.measurements.find((m) => m.statistic === statName);
+                return found && typeof found.value === 'number' ? found.value : null;
+            }
+
+            async function pollMetrics() {
+                if (state.pollingMetrics) {
+                    return;
+                }
+                state.pollingMetrics = true;
+                try {
+                    const counterUrls = [
+                        '/actuator/metrics/teleprompter.compliance.replaced.count',
+                        '/actuator/metrics/teleprompter.llm.fallback.count'
+                    ];
+                    const nodeUrls = NODES.map(
+                        (n) => `/actuator/metrics/teleprompter.node.latency?tag=${encodeURIComponent('node:' + n.key)}`
+                    );
+
+                    const results = await Promise.allSettled([
+                        ...counterUrls.map(fetchJson),
+                        ...nodeUrls.map(fetchJson)
+                    ]);
+
+                    let anySuccess = false;
+
+                    if (results[0].status === 'fulfilled') {
+                        anySuccess = true;
+                        const count = readStatistic(results[0].value, 'COUNT') ?? 0;
+                        els.metricComplianceReplaced.textContent = String(Math.round(count));
+                    }
+
+                    if (results[1].status === 'fulfilled') {
+                        anySuccess = true;
+                        const count = readStatistic(results[1].value, 'COUNT') ?? 0;
+                        els.metricLlmFallback.textContent = String(Math.round(count));
+                    }
+
+                    NODES.forEach((node, idx) => {
+                        const res = results[2 + idx];
+                        const avgEl = document.getElementById(`node-avg-${node.key}`);
+                        const cntEl = document.getElementById(`node-count-${node.key}`);
+                        if (!avgEl || !cntEl) {
+                            return;
+                        }
+                        if (res.status === 'fulfilled') {
+                            anySuccess = true;
+                            const count = readStatistic(res.value, 'COUNT') ?? 0;
+                            const total = readStatistic(res.value, 'TOTAL_TIME') ?? 0;
+                            const baseUnit = String(res.value.baseUnit || 'seconds').toLowerCase();
+                            const multiplier = baseUnit.startsWith('milli') ? 1 : 1000;
+                            cntEl.textContent = `n=${Math.round(count)}`;
+                            if (count > 0) {
+                                const avgMs = (total / count) * multiplier;
+                                avgEl.textContent = avgMs >= 100 ? avgMs.toFixed(0) : avgMs.toFixed(1);
+                            } else {
+                                avgEl.textContent = '0.0';
+                            }
+                        }
+                    });
+
+                    if (anySuccess) {
+                        els.metricsPollDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+                        els.metricsLastUpdated.textContent = formatClock();
+                    } else {
+                        els.metricsPollDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+                        els.metricsLastUpdated.textContent = '离线';
+                    }
+                } finally {
+                    state.pollingMetrics = false;
+                }
+            }
+
+            // Event Bindings
+            document.querySelectorAll('.scenario-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const key = btn.dataset.scenario;
+                    applyScenario(key);
+                    showToast('已切换预设场景', SCENARIOS[key].label, 'info');
+                });
+            });
+
+            els.formatJsonBtn.addEventListener('click', () => {
+                try {
+                    const parsed = JSON.parse(els.snapshotEditor.value);
+                    els.snapshotEditor.value = JSON.stringify(parsed, null, 2);
+                } catch (err) {
+                    showToast('JSON 格式化失败', err.message, 'error');
+                }
+            });
+
+            els.sendSnapshotBtn.addEventListener('click', sendSnapshot);
+
+            els.reconnectBtn.addEventListener('click', () => connectSse(true));
+
+            els.roomIdInput.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter') {
+                    connectSse(true);
+                }
+            });
+
+            els.roomIdInput.addEventListener('change', () => {
+                if ((els.roomIdInput.value.trim() || 'room-01') !== state.roomId) {
+                    connectSse(true);
+                }
+            });
+
+            els.clearHistoryBtn.addEventListener('click', () => {
+                resetRoomPresentation();
+            });
+
+            window.addEventListener('beforeunload', () => {
+                if (state.eventSource) {
+                    state.eventSource.close();
+                }
+                if (state.metricsTimer) {
+                    clearInterval(state.metricsTimer);
+                }
+            });
+
+            // Initialize UI
+            initNodeLatencyCards();
+            applyScenario('oilControlSpam');
+            els.seqBadge.textContent = String(state.nextSeq);
+            if (window.lucide) {
+                window.lucide.createIcons();
+            }
+            connectSse(false);
+            pollMetrics();
+            state.metricsTimer = setInterval(pollMetrics, 3000);
+        })();
+    </script>
+</body>
+</html>
