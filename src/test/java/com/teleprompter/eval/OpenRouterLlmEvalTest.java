@@ -96,7 +96,8 @@ class OpenRouterLlmEvalTest {
 
         String primaryModel =
                 envOrDefault("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free");
-        String judgeModel = envOrDefault("OPENROUTER_JUDGE_MODEL", "recursive/flint-v1.1:free");
+        String judgeModel =
+                envOrDefault("OPENROUTER_JUDGE_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free");
 
         ObjectMapper objectMapper = new ObjectMapper();
         Map<String, String> bannedWords = loadBannedWordsFromInitSql();
@@ -261,7 +262,7 @@ class OpenRouterLlmEvalTest {
                                 "temperature",
                                 0.0,
                                 "max_tokens",
-                                512,
+                                1024,
                                 "messages",
                                 List.of(
                                         Map.of("role", "system", "content", JUDGE_SYSTEM_PROMPT),
@@ -384,7 +385,7 @@ class OpenRouterLlmEvalTest {
                         new InteractionInput(
                                 List.of("降噪效果怎么样？", "地铁降噪行吗？", "降噪强不强？"),
                                 new OnlineUsers(1800),
-                                new ClickTrend.Changed(Direction.UP, new Rate(0.21)),
+                                new ClickTrend.Changed(Direction.UP, new Rate(0.15)),
                                 new Rate(0.15)),
                         new LiveStatus(LiveStage.PRODUCT_PITCH, 120, 300, "20001")));
     }
