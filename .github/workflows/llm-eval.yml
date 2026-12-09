@@ -10,7 +10,7 @@ on:
       judge_model:
         description: OpenRouter judge model ID
         required: false
-        default: recursive/flint-v1.1:free
+        default: nvidia/nemotron-3-ultra-550b-a55b:free
 
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENROUTER_MODEL: ${{ inputs.model || 'nvidia/nemotron-3-ultra-550b-a55b:free' }}
-          OPENROUTER_JUDGE_MODEL: ${{ inputs.judge_model || 'recursive/flint-v1.1:free' }}
+          OPENROUTER_JUDGE_MODEL: ${{ inputs.judge_model || 'nvidia/nemotron-3-ultra-550b-a55b:free' }}
         run: ./mvnw test -Dgroups=llm-eval
 
       - name: Publish evaluation report to step summary
