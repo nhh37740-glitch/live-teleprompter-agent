@@ -40,34 +40,42 @@ public class StagePipelineNode {
         StageAdvice advice =
                 stageEngine.evaluate(payload.toLiveStatus(), payload.toInteractionResult());
 
-        AdviceOutPayload outPayload = AdviceOutPayload.of(toLiveAdvice(advice));
+        AdviceOutPayload outPayload = toAdviceOut(advice);
         EventEnvelope<AdviceOutPayload> outEnvelope =
                 new EventEnvelope<>(envelope.eventId(), outPayload);
         publisher.publish(KafkaTopics.LIVE_ADVICE_OUT, outEnvelope);
     }
 
-    private LiveAdvice toLiveAdvice(StageAdvice advice) {
+    private AdviceOutPayload toAdviceOut(StageAdvice advice) {
         return switch (advice) {
-            case KeepCurrentStage(LiveStage currentStage, String guidance, StageScore score) ->
-                    new LiveAdvice(
-                            AdviceSource.STAGE_ENGINE,
-                            toPriority(score.value()),
-                            new PriorityScore(score.value()),
-                            "STAGE_KEEP:" + currentStage.name(),
-                            guidance,
-                            "保持当前阶段：" + currentStage.name());
+            case KeepCurrentStage(LiveStage currentStage, String guidance, StageScore score) -> {
+                String cooldownKey = "STAGE_ENGINE:" + currentStage.name();
+                LiveAdvice liveAdvice =
+                        new LiveAdvice(
+                                AdviceSource.STAGE_ENGINE,
+                                toPriority(score.value()),
+                                new PriorityScore(score.value()),
+                                "STAGE_KEEP:" + currentStage.name(),
+                                guidance,
+                                "保持当前阶段：" + currentStage.name());
+                yield AdviceOutPayload.of(liveAdvice, cooldownKey);
+            }
             case SwitchToNextStage(
                             LiveStage currentStage,
                             LiveStage nextStage,
                             String reason,
-                            StageScore score) ->
-                    new LiveAdvice(
-                            AdviceSource.STAGE_ENGINE,
-                            toPriority(score.value()),
-                            new PriorityScore(score.value()),
-                            "STAGE_SWITCH:" + nextStage.name(),
-                            "从" + currentStage.name() + "切换至" + nextStage.name(),
-                            reason);
+                            StageScore score) -> {
+                String cooldownKey = "STAGE_ENGINE:" + nextStage.name();
+                LiveAdvice liveAdvice =
+                        new LiveAdvice(
+                                AdviceSource.STAGE_ENGINE,
+                                toPriority(score.value()),
+                                new PriorityScore(score.value()),
+                                "STAGE_SWITCH:" + nextStage.name(),
+                                "从" + currentStage.name() + "切换至" + nextStage.name(),
+                                reason);
+                yield AdviceOutPayload.of(liveAdvice, cooldownKey);
+            }
         };
     }
 

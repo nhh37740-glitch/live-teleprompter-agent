@@ -16,7 +16,7 @@ public final class RedisKeys {
         return "teleprompter:join:" + roomId + ":" + eventId;
     }
 
-    public static String cooldown(String roomId, String topic) {
-        return "teleprompter:cooldown:" + roomId + ":" + topic;
+    public static String cooldown(String roomId, String cooldownKey) {
+        return "teleprompter:cooldown:" + roomId + ":" + cooldownKey;
     }
 }
