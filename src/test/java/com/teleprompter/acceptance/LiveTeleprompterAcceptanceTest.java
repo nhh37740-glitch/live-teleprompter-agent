@@ -70,7 +70,7 @@ class LiveTeleprompterAcceptanceTest {
 
     @Container
     static final KafkaContainer KAFKA =
-            new KafkaContainer(DockerImageName.parse("apache/kafka:3.9.0"));
+            new KafkaContainer(DockerImageName.parse("apache/kafka-native:3.8.0"));
 
     @DynamicPropertySource
     static void registerContainerProperties(DynamicPropertyRegistry registry) {
