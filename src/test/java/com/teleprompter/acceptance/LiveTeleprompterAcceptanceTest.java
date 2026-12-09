@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import com.teleprompter.compliance.ComplianceGuard;
 import com.teleprompter.compliance.ComplianceResult;
 import com.teleprompter.compliance.ReplacedCompliance;
@@ -17,15 +19,25 @@ import com.teleprompter.persistence.PromptHistoryMapper;
 import com.teleprompter.pipeline.LiveEventId;
 import com.teleprompter.pipeline.LiveSnapshotController.SnapshotRequest;
 import com.teleprompter.pipeline.LlmProperties;
+import com.teleprompter.pipeline.PipelineMetrics;
 import com.teleprompter.pipeline.PromptOutPayload;
 import com.teleprompter.pipeline.RedisKeys;
+import com.teleprompter.pipeline.TeleprompterFeatureProperties;
+import com.teleprompter.promptgen.PromptGenProperties;
 import com.teleprompter.stage.LiveStage;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,6 +105,9 @@ class LiveTeleprompterAcceptanceTest {
     @Autowired private PromptHistoryMapper promptHistoryMapper;
     @Autowired private ComplianceGuard complianceGuard;
     @Autowired private LlmProperties llmProperties;
+    @Autowired private MeterRegistry meterRegistry;
+    @Autowired private PromptGenProperties promptGenProperties;
+    @Autowired private TeleprompterFeatureProperties featureProperties;
 
     @Test
     void e2e01_oilControlSerumSpamQuestionTriggersCompliantPromptAndPersistsHistory()
@@ -702,6 +717,172 @@ class LiveTeleprompterAcceptanceTest {
             assertNotNull(prompt, "Expected final Q&A compliant prompt during wrap-up");
             assertFalse(prompt.finalScript().isBlank());
             assertPromptHistoryPersisted(roomId, accepted.eventId());
+        }
+    }
+
+    @Test
+    void e2e21_llmTimeoutAndFeatureToggleFallbackProduceCompliantSseAndIncrementMetrics()
+            throws Exception {
+        ResponseEntity<String> healthResponse =
+                restTemplate.getForEntity("/actuator/health", String.class);
+        assertEquals(HttpStatus.OK, healthResponse.getStatusCode());
+        assertNotNull(healthResponse.getBody());
+        assertTrue(healthResponse.getBody().contains("UP"));
+
+        ResponseEntity<String> metricsListResponse =
+                restTemplate.getForEntity("/actuator/metrics", String.class);
+        assertEquals(HttpStatus.OK, metricsListResponse.getStatusCode());
+        assertNotNull(metricsListResponse.getBody());
+        assertTrue(metricsListResponse.getBody().contains(PipelineMetrics.METRIC_NODE_LATENCY));
+        assertTrue(
+                metricsListResponse.getBody().contains(PipelineMetrics.METRIC_LLM_FALLBACK_COUNT));
+        assertTrue(
+                metricsListResponse
+                        .getBody()
+                        .contains(PipelineMetrics.METRIC_COMPLIANCE_REPLACED_COUNT));
+
+        String originalBaseUrl = promptGenProperties.getBaseUrl();
+        String originalApiKey = promptGenProperties.getApiKey();
+        long originalTimeoutMs = promptGenProperties.getTimeoutMs();
+        List<String> originalFallbacks = promptGenProperties.getFallbackModels();
+        boolean originalLlmEnabled = featureProperties.isLlmEnabled();
+
+        HttpServer slowMockServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            slowMockServer.setExecutor(executor);
+            slowMockServer.createContext(
+                    "/chat/completions",
+                    exchange -> {
+                        try {
+                            exchange.getResponseHeaders().add("Content-Type", "application/json");
+                            exchange.sendResponseHeaders(200, 0);
+                            Thread.sleep(800L);
+                            byte[] body =
+                                    "{\"choices\":[{\"message\":{\"content\":\"late\"}}]}"
+                                            .getBytes(StandardCharsets.UTF_8);
+                            try (OutputStream out = exchange.getResponseBody()) {
+                                out.write(body);
+                            }
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                            exchange.close();
+                        } catch (Exception ignored) {
+                            exchange.close();
+                        }
+                    });
+            slowMockServer.start();
+
+            promptGenProperties.setBaseUrl(
+                    "http://127.0.0.1:" + slowMockServer.getAddress().getPort());
+            promptGenProperties.setApiKey("e2e-timeout-test-key");
+            promptGenProperties.setTimeoutMs(250L);
+            promptGenProperties.setFallbackModels(List.of());
+            featureProperties.setLlmEnabled(true);
+
+            double beforeTimeoutFallback =
+                    meterRegistry.counter(PipelineMetrics.METRIC_LLM_FALLBACK_COUNT).count();
+            String timeoutRoom = uniqueRoom("e2e21-timeout");
+            try (SseTestClient sse = openStream(timeoutRoom)) {
+                LiveEventId accepted =
+                        postSnapshot(
+                                snapshot(
+                                        timeoutRoom,
+                                        1L,
+                                        List.of("油皮能用吗？", "油皮能用吗？", "油皮能用吗？"),
+                                        1300,
+                                        "UP",
+                                        0.16,
+                                        0.11,
+                                        LiveStage.PRODUCT_PITCH,
+                                        120,
+                                        300,
+                                        "12345"));
+
+                PromptOutPayload prompt = sse.poll(SSE_RECEIVE_TIMEOUT);
+                assertNotNull(prompt, "Expected fallback SSE prompt after LLM timeout");
+                assertEquals("PASSED", prompt.complianceStatus());
+                assertTrue(
+                        prompt.finalScript().contains("水杨酸") || prompt.finalScript().contains("控油"),
+                        "Expected compliant fallback script, got: " + prompt.finalScript());
+                assertPromptHistoryPersisted(timeoutRoom, accepted.eventId());
+            }
+            assertEquals(
+                    beforeTimeoutFallback + 1.0,
+                    meterRegistry.counter(PipelineMetrics.METRIC_LLM_FALLBACK_COUNT).count(),
+                    "Expected LLM fallback counter to increment by 1 after timeout");
+        } finally {
+            slowMockServer.stop(0);
+            promptGenProperties.setBaseUrl(originalBaseUrl);
+            promptGenProperties.setApiKey(originalApiKey);
+            promptGenProperties.setTimeoutMs(originalTimeoutMs);
+            promptGenProperties.setFallbackModels(originalFallbacks);
+            featureProperties.setLlmEnabled(originalLlmEnabled);
+        }
+
+        double beforeDisabledFallback =
+                meterRegistry.counter(PipelineMetrics.METRIC_LLM_FALLBACK_COUNT).count();
+        try {
+            featureProperties.setLlmEnabled(false);
+            String disabledRoom = uniqueRoom("e2e21-disabled");
+            try (SseTestClient sse = openStream(disabledRoom)) {
+                LiveEventId accepted =
+                        postSnapshot(
+                                snapshot(
+                                        disabledRoom,
+                                        1L,
+                                        List.of("油皮能用吗？", "油皮能用吗？", "油皮能用吗？"),
+                                        1250,
+                                        "UP",
+                                        0.14,
+                                        0.10,
+                                        LiveStage.PRODUCT_PITCH,
+                                        110,
+                                        300,
+                                        "12345"));
+
+                PromptOutPayload prompt = sse.poll(SSE_RECEIVE_TIMEOUT);
+                assertNotNull(prompt, "Expected fallback SSE prompt when llm-enabled=false");
+                assertEquals("PASSED", prompt.complianceStatus());
+                assertTrue(
+                        prompt.finalScript().contains("水杨酸") || prompt.finalScript().contains("控油"),
+                        "Expected compliant fallback script, got: " + prompt.finalScript());
+                assertPromptHistoryPersisted(disabledRoom, accepted.eventId());
+            }
+            assertEquals(
+                    beforeDisabledFallback + 1.0,
+                    meterRegistry.counter(PipelineMetrics.METRIC_LLM_FALLBACK_COUNT).count(),
+                    "Expected LLM fallback counter to increment by 1 when llm-enabled=false");
+        } finally {
+            featureProperties.setLlmEnabled(originalLlmEnabled);
+        }
+
+        ResponseEntity<String> fallbackMetricResponse =
+                restTemplate.getForEntity(
+                        "/actuator/metrics/" + PipelineMetrics.METRIC_LLM_FALLBACK_COUNT,
+                        String.class);
+        assertEquals(HttpStatus.OK, fallbackMetricResponse.getStatusCode());
+        JsonNode fallbackMetricJson = objectMapper.readTree(fallbackMetricResponse.getBody());
+        double exposedFallbackCount =
+                fallbackMetricJson.path("measurements").path(0).path("value").asDouble(0.0);
+        assertTrue(
+                exposedFallbackCount >= 2.0,
+                "Expected Actuator fallback count >= 2, got: " + exposedFallbackCount);
+
+        for (String node :
+                List.of(
+                        PipelineMetrics.NODE_INTERACTION,
+                        PipelineMetrics.NODE_SELLING_POINT,
+                        PipelineMetrics.NODE_STAGE,
+                        PipelineMetrics.NODE_DECISION,
+                        PipelineMetrics.NODE_LLM,
+                        PipelineMetrics.NODE_COMPLIANCE)) {
+            Timer timer =
+                    meterRegistry
+                            .find(PipelineMetrics.METRIC_NODE_LATENCY)
+                            .tag(PipelineMetrics.TAG_NODE, node)
+                            .timer();
+            assertNotNull(timer, "Expected latency timer for node=" + node);
+            assertTrue(timer.count() > 0L, "Expected recorded samples for node=" + node);
         }
     }
 

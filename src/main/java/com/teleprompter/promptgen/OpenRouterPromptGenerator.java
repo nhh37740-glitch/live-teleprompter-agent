@@ -5,7 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teleprompter.decision.AdviceSource;
 import com.teleprompter.decision.LiveAdvice;
 import com.teleprompter.decision.SelectedAdvice;
+import jakarta.annotation.PreDestroy;
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -13,14 +18,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 
 @Service
 @EnableConfigurationProperties(PromptGenProperties.class)
@@ -40,32 +47,34 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
 
     private final PromptGenProperties properties;
     private final ObjectMapper objectMapper;
-    private final RestClient restClient;
+    private final HttpClient httpClient;
 
     public OpenRouterPromptGenerator(PromptGenProperties properties, ObjectMapper objectMapper) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
-        Duration timeout = Duration.ofSeconds(Math.max(5, properties.getTimeoutSeconds()));
-        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(timeout).build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(timeout);
-        this.restClient =
-                RestClient.builder()
-                        .baseUrl(properties.getBaseUrl())
-                        .requestFactory(requestFactory)
+        this.httpClient =
+                HttpClient.newBuilder()
+                        .connectTimeout(
+                                Duration.ofMillis(Math.max(100L, properties.getTimeoutMs())))
                         .build();
+    }
+
+    @PreDestroy
+    void shutdown() {
+        httpClient.shutdownNow();
     }
 
     @Override
     public DraftPrompt generate(SelectedAdvice advice) {
         Objects.requireNonNull(advice, "advice must not be null");
         if (!properties.isLiveEnabled()) {
-            return generateLocalStub(advice);
+            return buildFallbackDraft(advice);
         }
         return generateWithOpenRouter(advice);
     }
 
-    private DraftPrompt generateLocalStub(SelectedAdvice advice) {
+    public static DraftPrompt buildFallbackDraft(SelectedAdvice advice) {
+        Objects.requireNonNull(advice, "advice must not be null");
         LiveAdvice winner = advice.winner();
         if (winner.source() == AdviceSource.SELLING_POINT) {
             String script =
@@ -99,11 +108,18 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
                         + "\n仲裁说明："
                         + advice.arbitrationReason();
 
+        long budgetMs = Math.max(100L, properties.getTimeoutMs());
+        long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budgetMs);
         List<String> candidateModels = buildCandidateModels();
         RuntimeException lastError = null;
         for (String model : candidateModels) {
+            long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+            if (remainingMs <= 0L) {
+                throw new IllegalStateException(
+                        "OpenRouter timeout budget exceeded (" + budgetMs + "ms)", lastError);
+            }
             try {
-                DraftPrompt generated = invokeModel(model, winner, userPrompt);
+                DraftPrompt generated = invokeModel(model, winner, userPrompt, remainingMs);
                 log.info("Generated teleprompter draft via OpenRouter model={}", model);
                 return generated;
             } catch (RuntimeException ex) {
@@ -118,7 +134,8 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
                 "All OpenRouter candidate models failed: " + candidateModels, lastError);
     }
 
-    private DraftPrompt invokeModel(String model, LiveAdvice winner, String userPrompt) {
+    private DraftPrompt invokeModel(
+            String model, LiveAdvice winner, String userPrompt, long timeoutMs) {
         Map<String, Object> body =
                 Map.of(
                         "model",
@@ -132,20 +149,55 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
                                 Map.of("role", "system", "content", SYSTEM_PROMPT),
                                 Map.of("role", "user", "content", userPrompt)));
 
-        String rawResponse =
-                restClient
-                        .post()
-                        .uri("/chat/completions")
+        String requestJson;
+        try {
+            requestJson = objectMapper.writeValueAsString(body);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Failed to serialize OpenRouter request body", ex);
+        }
+
+        long effectiveTimeoutMs = Math.max(100L, timeoutMs);
+        URI endpoint = resolveCompletionsUri(properties.getBaseUrl());
+        HttpRequest request =
+                HttpRequest.newBuilder(endpoint)
+                        .timeout(Duration.ofMillis(effectiveTimeoutMs))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                         .header(
                                 "HTTP-Referer",
                                 "https://github.com/nhh37740-glitch/live-teleprompter-agent")
                         .header("X-Title", "live-teleprompter-agent")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(body)
-                        .retrieve()
-                        .body(String.class);
+                        .POST(
+                                HttpRequest.BodyPublishers.ofString(
+                                        requestJson, StandardCharsets.UTF_8))
+                        .build();
 
+        CompletableFuture<HttpResponse<String>> future =
+                httpClient.sendAsync(
+                        request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response;
+        try {
+            response = future.get(effectiveTimeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            future.cancel(true);
+            throw new IllegalStateException(
+                    "OpenRouter timeout after " + effectiveTimeoutMs + "ms for model " + model, ex);
+        } catch (InterruptedException ex) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(
+                    "Interrupted while calling OpenRouter model " + model, ex);
+        } catch (ExecutionException ex) {
+            throw new IllegalStateException(
+                    "OpenRouter I/O or execution error for model " + model, ex.getCause());
+        }
+
+        int statusCode = response.statusCode();
+        String rawResponse = response.body();
+        if (statusCode == 429 || statusCode >= 500 || statusCode < 200 || statusCode >= 300) {
+            throw new IllegalStateException(
+                    "OpenRouter HTTP " + statusCode + " for model " + model);
+        }
         if (rawResponse == null || rawResponse.isBlank()) {
             throw new IllegalStateException("Empty HTTP body from OpenRouter model " + model);
         }
@@ -167,6 +219,14 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
             throw new IllegalStateException(
                     "Failed to parse OpenRouter response from model " + model, ex);
         }
+    }
+
+    private static URI resolveCompletionsUri(String baseUrl) {
+        String normalized = baseUrl == null ? "" : baseUrl.trim();
+        while (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return URI.create(normalized + "/chat/completions");
     }
 
     private List<String> buildCandidateModels() {

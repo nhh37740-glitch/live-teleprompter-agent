@@ -17,29 +17,37 @@ public class InteractionPipelineNode {
     private final InteractionAnalyzer interactionAnalyzer;
     private final KafkaEventPublisher publisher;
     private final EnvelopeJsonCodec codec;
+    private final PipelineMetrics metrics;
 
     public InteractionPipelineNode(
             InteractionAnalyzer interactionAnalyzer,
             KafkaEventPublisher publisher,
-            EnvelopeJsonCodec codec) {
+            EnvelopeJsonCodec codec,
+            PipelineMetrics metrics) {
         this.interactionAnalyzer =
                 Objects.requireNonNull(interactionAnalyzer, "interactionAnalyzer must not be null");
         this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
+        this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
     }
 
     @KafkaListener(topics = KafkaTopics.LIVE_SNAPSHOT_IN, groupId = "interaction-group")
     public void onSnapshot(String message) {
-        EventEnvelope<SnapshotPayload> envelope =
-                codec.readEnvelope(message, SNAPSHOT_ENVELOPE_TYPE);
-        SnapshotPayload payload = envelope.payload();
-        InteractionResult result = interactionAnalyzer.analyze(payload.toInteractionInput());
-        LiveStatus liveStatus = payload.toLiveStatus();
+        long startNanos = System.nanoTime();
+        try {
+            EventEnvelope<SnapshotPayload> envelope =
+                    codec.readEnvelope(message, SNAPSHOT_ENVELOPE_TYPE);
+            SnapshotPayload payload = envelope.payload();
+            InteractionResult result = interactionAnalyzer.analyze(payload.toInteractionInput());
+            LiveStatus liveStatus = payload.toLiveStatus();
 
-        InteractionOutPayload outPayload =
-                InteractionOutPayload.from(liveStatus.currentProductId(), liveStatus, result);
-        EventEnvelope<InteractionOutPayload> outEnvelope =
-                new EventEnvelope<>(envelope.eventId(), outPayload);
-        publisher.publish(KafkaTopics.LIVE_INTERACTION_OUT, outEnvelope);
+            InteractionOutPayload outPayload =
+                    InteractionOutPayload.from(liveStatus.currentProductId(), liveStatus, result);
+            EventEnvelope<InteractionOutPayload> outEnvelope = envelope.withPayload(outPayload);
+            publisher.publish(KafkaTopics.LIVE_INTERACTION_OUT, outEnvelope);
+        } finally {
+            metrics.recordNodeLatency(
+                    PipelineMetrics.NODE_INTERACTION, System.nanoTime() - startNanos);
+        }
     }
 }
