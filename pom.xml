@@ -84,6 +84,7 @@
                 <configuration>
                     <effort>Default</effort>
                     <threshold>Medium</threshold>
+                    <excludeFilterFile>${project.basedir}/config/spotbugs/exclude.xml</excludeFilterFile>
                 </configuration>
                 <executions>
                     <execution>
