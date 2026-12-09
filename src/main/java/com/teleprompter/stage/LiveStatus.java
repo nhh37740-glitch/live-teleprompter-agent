@@ -3,10 +3,7 @@ package com.teleprompter.stage;
 import java.util.Objects;
 
 public record LiveStatus(
-        LiveStage currentStage,
-        int elapsedSeconds,
-        int plannedSeconds,
-        String currentProductId) {
+        LiveStage currentStage, int elapsedSeconds, int plannedSeconds, String currentProductId) {
 
     public LiveStatus {
         Objects.requireNonNull(currentStage, "currentStage must not be null");

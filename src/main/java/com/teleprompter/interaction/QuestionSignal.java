@@ -3,10 +3,10 @@ package com.teleprompter.interaction;
 import java.util.List;
 import java.util.Objects;
 
-public sealed interface QuestionSignal permits QuestionSignal.None, QuestionSignal.Normal, QuestionSignal.Spam {
+public sealed interface QuestionSignal
+        permits QuestionSignal.None, QuestionSignal.Normal, QuestionSignal.Spam {
 
-    record None() implements QuestionSignal {
-    }
+    record None() implements QuestionSignal {}
 
     record Normal(List<HotQuestion> questions) implements QuestionSignal {
 

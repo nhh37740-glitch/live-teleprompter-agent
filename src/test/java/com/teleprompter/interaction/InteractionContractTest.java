@@ -1,14 +1,14 @@
 package com.teleprompter.interaction;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 class InteractionContractTest {
 
@@ -46,7 +46,9 @@ class InteractionContractTest {
 
         assertThrows(NullPointerException.class, () -> new ClickTrend.Changed(null, new Rate(0.1)));
         assertThrows(NullPointerException.class, () -> new ClickTrend.Changed(Direction.UP, null));
-        assertThrows(IllegalArgumentException.class, () -> new ClickTrend.Changed(Direction.UP, new Rate(0.0)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ClickTrend.Changed(Direction.UP, new Rate(0.0)));
     }
 
     @Test
@@ -90,7 +92,8 @@ class InteractionContractTest {
 
         List<HotQuestion> othersWithNull = new ArrayList<>();
         othersWithNull.add(null);
-        assertThrows(NullPointerException.class, () -> new QuestionSignal.Spam(trigger, othersWithNull));
+        assertThrows(
+                NullPointerException.class, () -> new QuestionSignal.Spam(trigger, othersWithNull));
 
         QuestionSignal.Spam spamNoOthers = new QuestionSignal.Spam(trigger, List.of());
         assertEquals(trigger, spamNoOthers.trigger());
@@ -113,12 +116,20 @@ class InteractionContractTest {
         ClickTrend trend = new ClickTrend.Flat();
         Rate rate = new Rate(0.08);
 
-        assertThrows(NullPointerException.class, () -> new InteractionInput(null, users, trend, rate));
-        assertThrows(NullPointerException.class, () -> new InteractionInput(List.of(), null, trend, rate));
-        assertThrows(NullPointerException.class, () -> new InteractionInput(List.of(), users, null, rate));
-        assertThrows(NullPointerException.class, () -> new InteractionInput(List.of(), users, trend, null));
+        assertThrows(
+                NullPointerException.class, () -> new InteractionInput(null, users, trend, rate));
+        assertThrows(
+                NullPointerException.class,
+                () -> new InteractionInput(List.of(), null, trend, rate));
+        assertThrows(
+                NullPointerException.class,
+                () -> new InteractionInput(List.of(), users, null, rate));
+        assertThrows(
+                NullPointerException.class,
+                () -> new InteractionInput(List.of(), users, trend, null));
 
-        List<String> rawMessages = new ArrayList<>(Arrays.asList("怎么拍", "  ", "", "\n\t", null, "有赠品吗"));
+        List<String> rawMessages =
+                new ArrayList<>(Arrays.asList("怎么拍", "  ", "", "\n\t", null, "有赠品吗"));
         InteractionInput input = new InteractionInput(rawMessages, users, trend, rate);
 
         rawMessages.add("后续弹幕");
@@ -133,12 +144,15 @@ class InteractionContractTest {
     void interactionResultValidatesNonNullAndCopiesNegativeCommentsImmutably() {
         QuestionSignal signal = new QuestionSignal.None();
 
-        assertThrows(NullPointerException.class, () -> new InteractionResult(null, List.of(), false));
+        assertThrows(
+                NullPointerException.class, () -> new InteractionResult(null, List.of(), false));
         assertThrows(NullPointerException.class, () -> new InteractionResult(signal, null, false));
 
         List<String> commentsWithNull = new ArrayList<>();
         commentsWithNull.add(null);
-        assertThrows(NullPointerException.class, () -> new InteractionResult(signal, commentsWithNull, true));
+        assertThrows(
+                NullPointerException.class,
+                () -> new InteractionResult(signal, commentsWithNull, true));
 
         List<String> mutableNegatives = new ArrayList<>(List.of("太贵了"));
         InteractionResult result = new InteractionResult(signal, mutableNegatives, true);
@@ -156,7 +170,8 @@ class InteractionContractTest {
     private static String describeTrend(ClickTrend trend) {
         return switch (trend) {
             case ClickTrend.Flat() -> "flat";
-            case ClickTrend.Changed(Direction direction, Rate delta) -> direction + ":" + delta.value();
+            case ClickTrend.Changed(Direction direction, Rate delta) ->
+                    direction + ":" + delta.value();
         };
     }
 
@@ -164,7 +179,8 @@ class InteractionContractTest {
         return switch (signal) {
             case QuestionSignal.None() -> "none";
             case QuestionSignal.Normal(List<HotQuestion> questions) -> "normal:" + questions.size();
-            case QuestionSignal.Spam(HotQuestion trigger, List<HotQuestion> ignored) -> "spam:" + trigger.text();
+            case QuestionSignal.Spam(HotQuestion trigger, List<HotQuestion> ignored) ->
+                    "spam:" + trigger.text();
         };
     }
 }

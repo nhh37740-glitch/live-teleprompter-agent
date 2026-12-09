@@ -3,10 +3,8 @@ package com.teleprompter.stage;
 import java.util.Objects;
 
 public record SwitchToNextStage(
-        LiveStage currentStage,
-        LiveStage nextStage,
-        String reason,
-        StageScore score) implements StageAdvice {
+        LiveStage currentStage, LiveStage nextStage, String reason, StageScore score)
+        implements StageAdvice {
 
     public SwitchToNextStage {
         Objects.requireNonNull(currentStage, "currentStage must not be null");

@@ -3,11 +3,7 @@ package com.teleprompter.sellingpoint;
 import java.util.Objects;
 
 public record SellingPoint(
-        String topic,
-        String feature,
-        String benefit,
-        String triggerReason,
-        MatchScore score) {
+        String topic, String feature, String benefit, String triggerReason, MatchScore score) {
 
     public SellingPoint {
         Objects.requireNonNull(topic, "topic must not be null");

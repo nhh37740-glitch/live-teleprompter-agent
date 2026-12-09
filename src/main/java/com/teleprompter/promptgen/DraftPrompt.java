@@ -4,10 +4,7 @@ import com.teleprompter.decision.Priority;
 import java.util.Objects;
 
 public record DraftPrompt(
-        Priority priority,
-        String suggestedScript,
-        String actionAdvice,
-        String triggerReason) {
+        Priority priority, String suggestedScript, String actionAdvice, String triggerReason) {
 
     public DraftPrompt {
         Objects.requireNonNull(priority, "priority must not be null");
