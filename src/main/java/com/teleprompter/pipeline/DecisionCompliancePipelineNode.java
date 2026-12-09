@@ -18,6 +18,7 @@ import com.teleprompter.promptgen.PromptGenerator;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,7 +97,8 @@ public class DecisionCompliancePipelineNode {
             return;
         }
 
-        List<LiveAdvice> proposals = extractProposals(joined);
+        Map<AdviceSource, AdviceOutPayload> joinedPayloads = extractJoinedPayloads(joined);
+        List<LiveAdvice> proposals = extractProposals(joinedPayloads);
         DecisionResult decision = decisionHub.decide(proposals);
         SelectedAdvice selected;
         switch (decision) {
@@ -112,14 +114,21 @@ public class DecisionCompliancePipelineNode {
             case SelectedAdvice chosen -> selected = chosen;
         }
 
-        String cooldownKey = RedisKeys.cooldown(eventId.roomId(), selected.winner().topic());
+        AdviceOutPayload winnerPayload = joinedPayloads.get(selected.winner().source());
+        if (winnerPayload == null || winnerPayload.cooldownKey() == null) {
+            throw new IllegalStateException(
+                    "Missing deterministic cooldownKey for winner source: "
+                            + selected.winner().source());
+        }
+
+        String cooldownKey = RedisKeys.cooldown(eventId.roomId(), winnerPayload.cooldownKey());
         Boolean acquired = redisTemplate.opsForValue().setIfAbsent(cooldownKey, "1", COOLDOWN_TTL);
         if (!Boolean.TRUE.equals(acquired)) {
             redisTemplate.delete(joinKey);
             log.debug(
-                    "Topic in cooldown for roomId={}, topic={}",
+                    "Cooldown active for roomId={}, cooldownKey={}",
                     eventId.roomId(),
-                    selected.winner().topic());
+                    winnerPayload.cooldownKey());
             return;
         }
 
@@ -177,15 +186,23 @@ public class DecisionCompliancePipelineNode {
         }
     }
 
-    private List<LiveAdvice> extractProposals(Map<Object, Object> joined) {
-        List<LiveAdvice> proposals = new ArrayList<>(2);
+    private Map<AdviceSource, AdviceOutPayload> extractJoinedPayloads(Map<Object, Object> joined) {
+        Map<AdviceSource, AdviceOutPayload> payloads = new EnumMap<>(AdviceSource.class);
         for (AdviceSource source : List.of(AdviceSource.SELLING_POINT, AdviceSource.STAGE_ENGINE)) {
             Object raw = joined.get(source.name());
             if (raw instanceof String json) {
-                AdviceOutPayload adviceOut = codec.readValue(json, AdviceOutPayload.class);
-                if (adviceOut.hasAdvice() && adviceOut.advice() != null) {
-                    proposals.add(adviceOut.advice());
-                }
+                payloads.put(source, codec.readValue(json, AdviceOutPayload.class));
+            }
+        }
+        return payloads;
+    }
+
+    private List<LiveAdvice> extractProposals(Map<AdviceSource, AdviceOutPayload> joinedPayloads) {
+        List<LiveAdvice> proposals = new ArrayList<>(2);
+        for (AdviceSource source : List.of(AdviceSource.SELLING_POINT, AdviceSource.STAGE_ENGINE)) {
+            AdviceOutPayload adviceOut = joinedPayloads.get(source);
+            if (adviceOut != null && adviceOut.hasAdvice() && adviceOut.advice() != null) {
+                proposals.add(adviceOut.advice());
             }
         }
         return proposals;

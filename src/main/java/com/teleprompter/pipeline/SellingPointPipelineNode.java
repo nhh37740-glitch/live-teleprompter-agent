@@ -62,9 +62,10 @@ public class SellingPointPipelineNode {
                     AdviceOutPayload.noAdvice(
                             AdviceSource.SELLING_POINT, "Product not found: " + payload.skuId());
         } else {
+            Product product = productOpt.get();
             SellingPointMatch match =
-                    sellingPointMatcher.match(productOpt.get(), payload.toInteractionResult());
-            outPayload = toAdviceOut(match);
+                    sellingPointMatcher.match(product, payload.toInteractionResult());
+            outPayload = toAdviceOut(product, match);
         }
 
         EventEnvelope<AdviceOutPayload> outEnvelope =
@@ -90,17 +91,24 @@ public class SellingPointPipelineNode {
         return loaded;
     }
 
-    private AdviceOutPayload toAdviceOut(SellingPointMatch match) {
+    private AdviceOutPayload toAdviceOut(Product product, SellingPointMatch match) {
         return switch (match) {
-            case MatchedSellingPoint(SellingPoint point) ->
-                    AdviceOutPayload.of(
-                            new LiveAdvice(
-                                    AdviceSource.SELLING_POINT,
-                                    toPriority(point.score().value()),
-                                    new PriorityScore(point.score().value()),
-                                    point.topic(),
-                                    point.feature() + "：" + point.benefit(),
-                                    point.triggerReason()));
+            case MatchedSellingPoint(SellingPoint point) -> {
+                String cooldownKey =
+                        "SELLING_POINT:"
+                                + product.skuId().value().trim()
+                                + ":"
+                                + point.benefit().trim();
+                LiveAdvice advice =
+                        new LiveAdvice(
+                                AdviceSource.SELLING_POINT,
+                                toPriority(point.score().value()),
+                                new PriorityScore(point.score().value()),
+                                point.topic(),
+                                point.feature() + "：" + point.benefit(),
+                                point.triggerReason());
+                yield AdviceOutPayload.of(advice, cooldownKey);
+            }
             case NoSellingPointMatch(String reason) ->
                     AdviceOutPayload.noAdvice(AdviceSource.SELLING_POINT, reason);
         };
