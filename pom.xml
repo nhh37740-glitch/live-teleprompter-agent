@@ -29,14 +29,14 @@
 
     <profiles>
         <profile>
-            <id>default-exclude-acceptance</id>
+            <id>default-exclude-llm-eval</id>
             <activation>
                 <property>
                     <name>!groups</name>
                 </property>
             </activation>
             <properties>
-                <surefire.excludedGroups>acceptance</surefire.excludedGroups>
+                <surefire.excludedGroups>llm-eval</surefire.excludedGroups>
             </properties>
         </profile>
     </profiles>

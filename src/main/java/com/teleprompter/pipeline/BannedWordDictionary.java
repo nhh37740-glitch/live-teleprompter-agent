@@ -1,5 +1,6 @@
 package com.teleprompter.pipeline;
 
+import com.teleprompter.compliance.BannedWordProvider;
 import com.teleprompter.persistence.BannedWordRepository;
 import java.util.Map;
 import java.util.Objects;
@@ -11,7 +12,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 @Component
-public class BannedWordDictionary {
+public class BannedWordDictionary implements BannedWordProvider {
 
     private static final Logger log = LoggerFactory.getLogger(BannedWordDictionary.class);
 
@@ -45,5 +46,15 @@ public class BannedWordDictionary {
 
     public Map<String, String> entries() {
         return entries;
+    }
+
+    @Override
+    public Map<String, String> getBannedWords() {
+        Map<String, String> current = this.entries;
+        if (current.isEmpty() && preloadOnStartup) {
+            reload();
+            return this.entries;
+        }
+        return current;
     }
 }

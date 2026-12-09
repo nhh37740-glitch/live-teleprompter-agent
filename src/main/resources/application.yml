@@ -32,8 +32,35 @@ mybatis-plus:
 teleprompter:
   banned-words:
     preload-on-startup: true
+  interaction:
+    spam-threshold: 3
+    high-intent-conversion-rate: 0.20
+    high-intent-click-delta: 0.20
+    high-intent-keyword-hits: 2
+    drop-click-delta-threshold: 0.20
+    drop-online-users-threshold: 1000
+  selling-point:
+    spam-base-score: 92
+    normal-question-score: 78
+    negative-price-score: 85
+  stage:
+    switch-ratio-threshold: 0.85
+    overtime-score: 90
+    high-intent-switch-score: 88
+    reengagement-score: 82
+    near-boundary-score: 80
+    closing-qa-score: 72
+    idle-keep-score: 30
+  decision:
+    min-action-score: 50
   llm:
     provider: openrouter
     base-url: https://openrouter.ai/api/v1
     api-key: ${OPENROUTER_API_KEY:}
-    model: ${OPENROUTER_MODEL:meta-llama/llama-3.3-70b-instruct:free}
+    model: ${OPENROUTER_MODEL:nvidia/nemotron-3-ultra-550b-a55b:free}
+    fallback-models:
+      - recursive/flint-v1.1:free
+      - google/gemma-4-31b-it:free
+      - openrouter/free
+    max-tokens: 1024
+    timeout-seconds: 30

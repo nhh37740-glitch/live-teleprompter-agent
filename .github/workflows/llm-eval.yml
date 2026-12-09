@@ -1,0 +1,66 @@
+name: LLM Eval (OpenRouter)
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: OpenRouter generator model ID
+        required: false
+        default: nvidia/nemotron-3-ultra-550b-a55b:free
+      judge_model:
+        description: OpenRouter judge model ID
+        required: false
+        default: recursive/flint-v1.1:free
+
+permissions:
+  contents: read
+
+jobs:
+  llm-eval:
+    name: llm-eval
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate OPENROUTER_API_KEY secret
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [[ -z "${OPENROUTER_API_KEY}" ]]; then
+            echo "::error::OPENROUTER_API_KEY repository secret is not configured."
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Run OpenRouter LLM-as-a-Judge evaluation
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ inputs.model || 'nvidia/nemotron-3-ultra-550b-a55b:free' }}
+          OPENROUTER_JUDGE_MODEL: ${{ inputs.judge_model || 'recursive/flint-v1.1:free' }}
+        run: ./mvnw test -Dgroups=llm-eval
+
+      - name: Publish evaluation report to step summary
+        if: always()
+        run: |
+          if [[ -f target/eval-report/eval-report.md ]]; then
+            cat target/eval-report/eval-report.md >> "$GITHUB_STEP_SUMMARY"
+            echo "=== Eval Report ==="
+            cat target/eval-report/eval-report.md
+          else
+            echo "No eval report generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload eval-report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: target/eval-report
+          if-no-files-found: warn
