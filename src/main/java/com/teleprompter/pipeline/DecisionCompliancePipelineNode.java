@@ -176,8 +176,7 @@ public class DecisionCompliancePipelineNode {
 
     private List<LiveAdvice> extractProposals(Map<Object, Object> joined) {
         List<LiveAdvice> proposals = new ArrayList<>(2);
-        for (AdviceSource source :
-                List.of(AdviceSource.SELLING_POINT, AdviceSource.STAGE_ENGINE)) {
+        for (AdviceSource source : List.of(AdviceSource.SELLING_POINT, AdviceSource.STAGE_ENGINE)) {
             Object raw = joined.get(source.name());
             if (raw instanceof String json) {
                 AdviceOutPayload adviceOut = codec.readValue(json, AdviceOutPayload.class);

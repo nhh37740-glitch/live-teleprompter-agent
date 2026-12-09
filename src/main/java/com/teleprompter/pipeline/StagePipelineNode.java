@@ -64,10 +64,10 @@ public class StagePipelineNode {
                             guidance,
                             "保持当前阶段：" + currentStage.name());
             case SwitchToNextStage(
-                    LiveStage currentStage,
-                    LiveStage nextStage,
-                    String reason,
-                    StageScore score) ->
+                            LiveStage currentStage,
+                            LiveStage nextStage,
+                            String reason,
+                            StageScore score) ->
                     new LiveAdvice(
                             AdviceSource.STAGE_ENGINE,
                             toPriority(score.value()),
