@@ -22,4 +22,9 @@ public class SseStreamController {
     public SseEmitter stream(@PathVariable String roomId) {
         return sseHub.subscribe(roomId);
     }
+
+    @GetMapping(value = "/{roomId}/interaction", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamInteraction(@PathVariable String roomId) {
+        return sseHub.subscribeInteraction(roomId);
+    }
 }
