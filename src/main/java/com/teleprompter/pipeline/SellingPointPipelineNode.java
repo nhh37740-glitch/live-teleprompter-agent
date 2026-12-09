@@ -18,7 +18,6 @@ import java.util.Objects;
 import java.util.Optional;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -31,14 +30,14 @@ public class SellingPointPipelineNode {
     private final ProductRepository productRepository;
     private final SellingPointMatcher sellingPointMatcher;
     private final StringRedisTemplate redisTemplate;
-    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final KafkaEventPublisher publisher;
     private final EnvelopeJsonCodec codec;
 
     public SellingPointPipelineNode(
             ProductRepository productRepository,
             SellingPointMatcher sellingPointMatcher,
             StringRedisTemplate redisTemplate,
-            KafkaTemplate<String, String> kafkaTemplate,
+            KafkaEventPublisher publisher,
             EnvelopeJsonCodec codec) {
         this.productRepository =
                 Objects.requireNonNull(productRepository, "productRepository must not be null");
@@ -46,8 +45,7 @@ public class SellingPointPipelineNode {
                 Objects.requireNonNull(sellingPointMatcher, "sellingPointMatcher must not be null");
         this.redisTemplate =
                 Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
-        this.kafkaTemplate =
-                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 
@@ -71,10 +69,7 @@ public class SellingPointPipelineNode {
 
         EventEnvelope<AdviceOutPayload> outEnvelope =
                 new EventEnvelope<>(envelope.eventId(), outPayload);
-        kafkaTemplate.send(
-                KafkaTopics.LIVE_ADVICE_OUT,
-                envelope.eventId().roomId(),
-                codec.writeValue(outEnvelope));
+        publisher.publish(KafkaTopics.LIVE_ADVICE_OUT, outEnvelope);
     }
 
     private Optional<Product> loadProduct(String skuId) {

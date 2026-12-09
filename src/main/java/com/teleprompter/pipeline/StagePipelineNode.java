@@ -13,7 +13,6 @@ import com.teleprompter.stage.StageScore;
 import com.teleprompter.stage.SwitchToNextStage;
 import java.util.Objects;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -23,16 +22,13 @@ public class StagePipelineNode {
             INTERACTION_ENVELOPE_TYPE = new TypeReference<>() {};
 
     private final StageEngine stageEngine;
-    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final KafkaEventPublisher publisher;
     private final EnvelopeJsonCodec codec;
 
     public StagePipelineNode(
-            StageEngine stageEngine,
-            KafkaTemplate<String, String> kafkaTemplate,
-            EnvelopeJsonCodec codec) {
+            StageEngine stageEngine, KafkaEventPublisher publisher, EnvelopeJsonCodec codec) {
         this.stageEngine = Objects.requireNonNull(stageEngine, "stageEngine must not be null");
-        this.kafkaTemplate =
-                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 
@@ -47,10 +43,7 @@ public class StagePipelineNode {
         AdviceOutPayload outPayload = AdviceOutPayload.of(toLiveAdvice(advice));
         EventEnvelope<AdviceOutPayload> outEnvelope =
                 new EventEnvelope<>(envelope.eventId(), outPayload);
-        kafkaTemplate.send(
-                KafkaTopics.LIVE_ADVICE_OUT,
-                envelope.eventId().roomId(),
-                codec.writeValue(outEnvelope));
+        publisher.publish(KafkaTopics.LIVE_ADVICE_OUT, outEnvelope);
     }
 
     private LiveAdvice toLiveAdvice(StageAdvice advice) {

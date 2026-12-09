@@ -6,7 +6,6 @@ import com.teleprompter.interaction.InteractionResult;
 import com.teleprompter.stage.LiveStatus;
 import java.util.Objects;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -16,17 +15,16 @@ public class InteractionPipelineNode {
             new TypeReference<>() {};
 
     private final InteractionAnalyzer interactionAnalyzer;
-    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final KafkaEventPublisher publisher;
     private final EnvelopeJsonCodec codec;
 
     public InteractionPipelineNode(
             InteractionAnalyzer interactionAnalyzer,
-            KafkaTemplate<String, String> kafkaTemplate,
+            KafkaEventPublisher publisher,
             EnvelopeJsonCodec codec) {
         this.interactionAnalyzer =
                 Objects.requireNonNull(interactionAnalyzer, "interactionAnalyzer must not be null");
-        this.kafkaTemplate =
-                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 
@@ -42,9 +40,6 @@ public class InteractionPipelineNode {
                 InteractionOutPayload.from(liveStatus.currentProductId(), liveStatus, result);
         EventEnvelope<InteractionOutPayload> outEnvelope =
                 new EventEnvelope<>(envelope.eventId(), outPayload);
-        kafkaTemplate.send(
-                KafkaTopics.LIVE_INTERACTION_OUT,
-                envelope.eventId().roomId(),
-                codec.writeValue(outEnvelope));
+        publisher.publish(KafkaTopics.LIVE_INTERACTION_OUT, outEnvelope);
     }
 }

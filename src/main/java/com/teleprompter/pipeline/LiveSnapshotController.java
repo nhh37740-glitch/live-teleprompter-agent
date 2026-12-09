@@ -7,7 +7,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,14 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/live/snapshots")
 public class LiveSnapshotController {
 
-    private final KafkaTemplate<String, String> kafkaTemplate;
-    private final EnvelopeJsonCodec codec;
+    private final KafkaEventPublisher publisher;
 
-    public LiveSnapshotController(
-            KafkaTemplate<String, String> kafkaTemplate, EnvelopeJsonCodec codec) {
-        this.kafkaTemplate =
-                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
-        this.codec = Objects.requireNonNull(codec, "codec must not be null");
+    public LiveSnapshotController(KafkaEventPublisher publisher) {
+        this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
     }
 
     public record SnapshotRequest(
@@ -65,8 +60,7 @@ public class LiveSnapshotController {
         payload.toLiveStatus();
 
         EventEnvelope<SnapshotPayload> envelope = new EventEnvelope<>(eventId, payload);
-        kafkaTemplate.send(
-                KafkaTopics.LIVE_SNAPSHOT_IN, eventId.roomId(), codec.writeValue(envelope));
+        publisher.publish(KafkaTopics.LIVE_SNAPSHOT_IN, envelope);
         return ResponseEntity.accepted().body(eventId);
     }
 

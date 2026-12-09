@@ -25,7 +25,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -42,7 +41,7 @@ public class DecisionCompliancePipelineNode {
     private final PromptGenerator promptGenerator;
     private final ComplianceGuard complianceGuard;
     private final PromptHistoryRepository promptHistoryRepository;
-    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final KafkaEventPublisher publisher;
     private final EnvelopeJsonCodec codec;
 
     public DecisionCompliancePipelineNode(
@@ -51,7 +50,7 @@ public class DecisionCompliancePipelineNode {
             PromptGenerator promptGenerator,
             ComplianceGuard complianceGuard,
             PromptHistoryRepository promptHistoryRepository,
-            KafkaTemplate<String, String> kafkaTemplate,
+            KafkaEventPublisher publisher,
             EnvelopeJsonCodec codec) {
         this.redisTemplate =
                 Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
@@ -63,8 +62,7 @@ public class DecisionCompliancePipelineNode {
         this.promptHistoryRepository =
                 Objects.requireNonNull(
                         promptHistoryRepository, "promptHistoryRepository must not be null");
-        this.kafkaTemplate =
-                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 
@@ -86,7 +84,7 @@ public class DecisionCompliancePipelineNode {
             return;
         }
 
-        String joinKey = RedisKeys.join(eventId.eventId());
+        String joinKey = RedisKeys.join(eventId.roomId(), eventId.eventId());
         redisTemplate
                 .opsForHash()
                 .put(joinKey, incoming.source().name(), codec.writeValue(incoming));
@@ -97,13 +95,13 @@ public class DecisionCompliancePipelineNode {
                 || !joined.containsKey(AdviceSource.STAGE_ENGINE.name())) {
             return;
         }
-        redisTemplate.delete(joinKey);
 
         List<LiveAdvice> proposals = extractProposals(joined);
         DecisionResult decision = decisionHub.decide(proposals);
         SelectedAdvice selected;
         switch (decision) {
             case NoActionNeeded(String reason) -> {
+                redisTemplate.delete(joinKey);
                 log.debug(
                         "No action needed for roomId={}, eventId={}: {}",
                         eventId.roomId(),
@@ -117,6 +115,7 @@ public class DecisionCompliancePipelineNode {
         String cooldownKey = RedisKeys.cooldown(eventId.roomId(), selected.winner().topic());
         Boolean acquired = redisTemplate.opsForValue().setIfAbsent(cooldownKey, "1", COOLDOWN_TTL);
         if (!Boolean.TRUE.equals(acquired)) {
+            redisTemplate.delete(joinKey);
             log.debug(
                     "Topic in cooldown for roomId={}, topic={}",
                     eventId.roomId(),
@@ -124,54 +123,58 @@ public class DecisionCompliancePipelineNode {
             return;
         }
 
-        DraftPrompt draft = promptGenerator.generate(selected);
-        ComplianceResult compliance = complianceGuard.check(draft.suggestedScript());
-        String finalScript;
-        String complianceStatus;
-        List<String> hitBannedWords;
-        switch (compliance) {
-            case PassedCompliance(String cleanText) -> {
-                finalScript = cleanText;
-                complianceStatus = "PASSED";
-                hitBannedWords = List.of();
+        try {
+            DraftPrompt draft = promptGenerator.generate(selected);
+            ComplianceResult compliance = complianceGuard.check(draft.suggestedScript());
+            String finalScript;
+            String complianceStatus;
+            List<String> hitBannedWords;
+            switch (compliance) {
+                case PassedCompliance(String cleanText) -> {
+                    finalScript = cleanText;
+                    complianceStatus = "PASSED";
+                    hitBannedWords = List.of();
+                }
+                case ReplacedCompliance(String cleanText, List<String> words) -> {
+                    finalScript = cleanText;
+                    complianceStatus = "REPLACED";
+                    hitBannedWords = words;
+                }
             }
-            case ReplacedCompliance(String cleanText, List<String> words) -> {
-                finalScript = cleanText;
-                complianceStatus = "REPLACED";
-                hitBannedWords = words;
-            }
+
+            PromptHistoryRecord historyRecord =
+                    new PromptHistoryRecord(
+                            eventId.roomId(),
+                            eventId.eventId(),
+                            eventId.seq(),
+                            draft.priority(),
+                            finalScript,
+                            draft.actionAdvice(),
+                            draft.triggerReason(),
+                            complianceStatus,
+                            hitBannedWords);
+            promptHistoryRepository.save(historyRecord);
+
+            PromptOutPayload outPayload =
+                    new PromptOutPayload(
+                            eventId.roomId(),
+                            eventId.eventId(),
+                            eventId.seq(),
+                            draft.priority(),
+                            finalScript,
+                            draft.actionAdvice(),
+                            draft.triggerReason(),
+                            complianceStatus,
+                            hitBannedWords,
+                            Instant.now());
+            EventEnvelope<PromptOutPayload> outEnvelope = new EventEnvelope<>(eventId, outPayload);
+            publisher.publish(KafkaTopics.LIVE_PROMPT_OUT, outEnvelope);
+            updateLatestSeq(eventId.roomId(), eventId.seq());
+            redisTemplate.delete(joinKey);
+        } catch (RuntimeException ex) {
+            redisTemplate.delete(cooldownKey);
+            throw ex;
         }
-
-        updateLatestSeq(eventId.roomId(), eventId.seq());
-
-        PromptHistoryRecord historyRecord =
-                new PromptHistoryRecord(
-                        eventId.roomId(),
-                        eventId.eventId(),
-                        eventId.seq(),
-                        draft.priority(),
-                        finalScript,
-                        draft.actionAdvice(),
-                        draft.triggerReason(),
-                        complianceStatus,
-                        hitBannedWords);
-        promptHistoryRepository.save(historyRecord);
-
-        PromptOutPayload outPayload =
-                new PromptOutPayload(
-                        eventId.roomId(),
-                        eventId.eventId(),
-                        eventId.seq(),
-                        draft.priority(),
-                        finalScript,
-                        draft.actionAdvice(),
-                        draft.triggerReason(),
-                        complianceStatus,
-                        hitBannedWords,
-                        Instant.now());
-        EventEnvelope<PromptOutPayload> outEnvelope = new EventEnvelope<>(eventId, outPayload);
-        kafkaTemplate.send(
-                KafkaTopics.LIVE_PROMPT_OUT, eventId.roomId(), codec.writeValue(outEnvelope));
     }
 
     private List<LiveAdvice> extractProposals(Map<Object, Object> joined) {

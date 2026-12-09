@@ -19,7 +19,9 @@ public class SsePushPipelineNode {
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 
-    @KafkaListener(topics = KafkaTopics.LIVE_PROMPT_OUT, groupId = "sse-group")
+    @KafkaListener(
+            topics = KafkaTopics.LIVE_PROMPT_OUT,
+            groupId = "${teleprompter.sse.consumer-group:sse-group}")
     public void onPrompt(String message) {
         EventEnvelope<PromptOutPayload> envelope =
                 codec.readEnvelope(message, PROMPT_ENVELOPE_TYPE);
