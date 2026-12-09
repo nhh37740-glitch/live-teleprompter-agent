@@ -42,6 +42,10 @@
             background: #3f3f46;
         }
 
+        input[type="range"] {
+            accent-color: #10b981;
+        }
+
         @keyframes promptReveal {
             0% {
                 opacity: 0;
@@ -54,6 +58,20 @@
         }
         .prompt-reveal {
             animation: promptReveal 260ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes chatIn {
+            0% {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .chat-in {
+            animation: chatIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
         }
 
         @keyframes toastIn {
@@ -75,7 +93,7 @@
 
     <!-- Top Navigation Bar -->
     <header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
-        <div class="max-w-[1680px] mx-auto px-4 sm:px-6 h-16 flex flex-wrap items-center justify-between gap-3">
+        <div class="max-w-[1720px] mx-auto px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
             <!-- Brand -->
             <div class="flex items-center gap-3">
                 <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500/20 to-indigo-500/20 border border-zinc-700/80 flex items-center justify-center shadow-inner">
@@ -86,27 +104,61 @@
                         <h1 class="text-sm sm:text-base font-semibold tracking-tight text-zinc-50">
                             Live Teleprompter Console
                         </h1>
-                        <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800">
-                            ON AIR
+                        <span
+                            id="simModeBadge"
+                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800"
+                        >
+                            STANDBY
                         </span>
                     </div>
                     <p class="text-[11px] text-zinc-500 hidden md:block">
-                        直播电商实时提词导播台 · Kafka / Redis / SSE / Actuator
+                        动态直播状态模拟 · 30s 弹幕词频热力 · Kafka / Redis / SSE / Actuator
                     </p>
                 </div>
             </div>
 
-            <!-- Room Controls + SSE Status -->
-            <div class="flex items-center gap-2.5 sm:gap-3">
+            <!-- Dynamic Broadcast Controls + Room + SSE Status -->
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Dynamic Demo Play/Pause -->
+                <button
+                    id="toggleDemoBtn"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-500 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer shadow-lg shadow-emerald-500/15"
+                >
+                    <i id="toggleDemoIcon" data-lucide="play" class="w-3.5 h-3.5"></i>
+                    <span id="toggleDemoText">开始动态演示</span>
+                </button>
+
+                <!-- Speed Selector -->
+                <div class="inline-flex items-center h-9 p-0.5 rounded-lg bg-zinc-900/90 border border-zinc-800 text-[11px] font-mono">
+                    <button type="button" data-speed="1" class="speed-btn px-2 h-full rounded-md bg-zinc-800 text-zinc-100 cursor-pointer transition-colors">1x</button>
+                    <button type="button" data-speed="5" class="speed-btn px-2 h-full rounded-md text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors">5x</button>
+                    <button type="button" data-speed="10" class="speed-btn px-2 h-full rounded-md text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors">10x</button>
+                </div>
+
+                <!-- Reset Live State -->
+                <button
+                    id="resetSimBtn"
+                    type="button"
+                    title="重置阶段时长、弹幕窗口与剧本进度"
+                    class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 transition-colors cursor-pointer"
+                >
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-zinc-400"></i>
+                    <span class="hidden xl:inline">重置</span>
+                </button>
+
+                <div class="hidden sm:block w-px h-5 bg-zinc-800 mx-0.5"></div>
+
+                <!-- Room Input -->
                 <div class="flex items-center bg-zinc-900/90 border border-zinc-800 rounded-lg px-2.5 h-9 focus-within:border-zinc-600 transition-colors">
                     <i data-lucide="hash" class="w-3.5 h-3.5 text-zinc-500 mr-1.5"></i>
-                    <label for="roomIdInput" class="text-xs text-zinc-500 mr-2 hidden sm:inline">房间号</label>
                     <input
                         id="roomIdInput"
                         type="text"
                         value="room-01"
                         spellcheck="false"
-                        class="bg-transparent text-xs sm:text-sm font-mono text-zinc-100 w-24 sm:w-32 focus:outline-none"
+                        aria-label="房间号"
+                        class="bg-transparent text-xs sm:text-sm font-mono text-zinc-100 w-20 sm:w-28 focus:outline-none"
                         placeholder="room-01"
                     />
                 </div>
@@ -127,133 +179,234 @@
                 <button
                     id="reconnectBtn"
                     type="button"
-                    class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 active:bg-zinc-800/80 border border-zinc-800 hover:border-zinc-700 text-xs font-medium text-zinc-200 transition-colors cursor-pointer"
+                    class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-xs font-medium text-zinc-200 transition-colors cursor-pointer"
                 >
                     <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-zinc-400"></i>
-                    <span class="hidden sm:inline">重连 SSE</span>
+                    <span class="hidden md:inline">重连</span>
                 </button>
             </div>
         </div>
     </header>
 
     <!-- Main 3-Column Broadcast Grid -->
-    <main class="flex-1 max-w-[1680px] w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+    <main class="flex-1 max-w-[1720px] w-full mx-auto p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
 
-        <!-- LEFT COLUMN (4 cols): Mock Danmaku / Snapshot Sender -->
-        <section class="lg:col-span-4 flex flex-col gap-4 min-h-0">
-            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-4 flex-1 backdrop-blur-sm">
-                <div class="flex items-center justify-between">
+        <!-- LEFT COLUMN (4 cols): Dynamic Live State & 30s Danmaku Keyword Monitor -->
+        <section class="lg:col-span-4 flex flex-col gap-3.5 min-h-0">
+
+            <!-- Card 1: Live Broadcast State Panel -->
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3.5 backdrop-blur-sm">
+                <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                        <i data-lucide="send" class="w-4 h-4 text-indigo-400"></i>
-                        <h2 class="text-sm font-semibold text-zinc-100">模拟弹幕发包区</h2>
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-emerald-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">实时直播 State 观测台</h2>
                     </div>
-                    <span class="inline-flex items-center gap-1.5 text-[11px] font-mono text-zinc-400 bg-zinc-950/90 border border-zinc-800 px-2 py-0.5 rounded-md">
-                        <span>next seq:</span>
-                        <strong id="seqBadge" class="text-emerald-400">1</strong>
+                    <span id="actStatusPill" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-400 truncate max-w-[190px]">
+                        手动操控模式
                     </span>
                 </div>
 
-                <!-- 4 One-Click Scenario Presets -->
+                <!-- 4-Stage Interactive Stepper -->
                 <div>
-                    <div class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 mb-2">
-                        一键场景预设
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            data-scenario="oilControlSpam"
-                            class="scenario-btn group text-left p-2.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800 hover:border-emerald-500/40 transition-all cursor-pointer"
-                        >
-                            <div class="flex items-center justify-between mb-1">
-                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                    <i data-lucide="droplets" class="w-3.5 h-3.5"></i>
-                                </span>
-                                <span class="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300">SKU 12345</span>
-                            </div>
-                            <div class="text-xs font-medium text-zinc-100">控油精华 · 油皮刷屏</div>
-                            <div class="text-[11px] text-zinc-500 mt-0.5 truncate">3x 油皮能用吗？</div>
+                    <div class="grid grid-cols-4 gap-1.5" id="stageStepper">
+                        <button type="button" data-stage="WARM_UP" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
+                            <div>开场预热</div>
+                            <div class="text-[9px] font-mono opacity-60">WARM_UP</div>
                         </button>
-
-                        <button
-                            type="button"
-                            data-scenario="priceObjection"
-                            class="scenario-btn group text-left p-2.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800 hover:border-amber-500/40 transition-all cursor-pointer"
-                        >
-                            <div class="flex items-center justify-between mb-1">
-                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                                    <i data-lucide="badge-japanese-yen" class="w-3.5 h-3.5"></i>
-                                </span>
-                                <span class="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300">负面异议</span>
-                            </div>
-                            <div class="text-xs font-medium text-zinc-100">价格太贵 · 吐槽回应</div>
-                            <div class="text-[11px] text-zinc-500 mt-0.5 truncate">价格太贵了 / 不划算</div>
+                        <button type="button" data-stage="PRODUCT_PITCH" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
+                            <div>产品讲解</div>
+                            <div class="text-[9px] font-mono opacity-60">PITCH</div>
                         </button>
-
-                        <button
-                            type="button"
-                            data-scenario="highIntentLink"
-                            class="scenario-btn group text-left p-2.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800 hover:border-rose-500/40 transition-all cursor-pointer"
-                        >
-                            <div class="flex items-center justify-between mb-1">
-                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                                    <i data-lucide="flame" class="w-3.5 h-3.5"></i>
-                                </span>
-                                <span class="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300">促单切换</span>
-                            </div>
-                            <div class="text-xs font-medium text-zinc-100">刷屏上链接 · 促单</div>
-                            <div class="text-[11px] text-zinc-500 mt-0.5 truncate">上链接 / 怎么买 / 拍两瓶</div>
+                        <button type="button" data-stage="CLOSING_SALE" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
+                            <div>福利促单</div>
+                            <div class="text-[9px] font-mono opacity-60">CLOSING</div>
                         </button>
-
-                        <button
-                            type="button"
-                            data-scenario="casualChatter"
-                            class="scenario-btn group text-left p-2.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800 hover:border-sky-500/40 transition-all cursor-pointer"
-                        >
-                            <div class="flex items-center justify-between mb-1">
-                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                                    <i data-lucide="message-circle-off" class="w-3.5 h-3.5"></i>
-                                </span>
-                                <span class="text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300">静默过滤</span>
-                            </div>
-                            <div class="text-xs font-medium text-zinc-100">闲聊家常 · 不打断</div>
-                            <div class="text-[11px] text-zinc-500 mt-0.5 truncate">衣服真好看 / BGM 叫啥</div>
+                        <button type="button" data-stage="WRAP_UP" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
+                            <div>收尾答疑</div>
+                            <div class="text-[9px] font-mono opacity-60">WRAP_UP</div>
                         </button>
                     </div>
                 </div>
 
-                <!-- Editable JSON Snapshot Editor -->
-                <div class="flex-1 flex flex-col min-h-[260px]">
-                    <div class="flex items-center justify-between mb-2">
-                        <label for="snapshotEditor" class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                            请求快照 JSON · POST /api/live/snapshots
+                <!-- Elapsed / Planned Stage Progress Bar with 85% Switch Threshold -->
+                <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5 space-y-2">
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-400 flex items-center gap-1.5">
+                            <i data-lucide="clock" class="w-3.5 h-3.5 text-zinc-500"></i>
+                            <span>阶段进度</span>
+                            <span id="stageSwitchAlert" class="hidden px-1.5 py-0.2 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/35">
+                                达切段阈值 &ge;85%
+                            </span>
+                        </span>
+                        <span class="font-mono text-zinc-200 tabular-nums">
+                            <span id="elapsedText">120</span>s / <span id="plannedText">300</span>s
+                            (<span id="progressPctText">40%</span>)
+                        </span>
+                    </div>
+                    <div class="relative h-2 w-full rounded-full bg-zinc-800 overflow-hidden">
+                        <div id="stageProgressBar" class="h-full rounded-full bg-emerald-400 transition-all duration-300" style="width: 40%"></div>
+                        <!-- 85% threshold marker -->
+                        <div class="absolute top-0 bottom-0 w-0.5 bg-amber-400/90" style="left: 85%" title="85% 切段提醒阈值"></div>
+                    </div>
+                    <input id="elapsedSlider" type="range" min="0" max="330" step="5" value="120" class="w-full h-1.5 cursor-pointer" />
+                </div>
+
+                <!-- Product SKU Selector -->
+                <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="skuSelect" class="text-[11px] text-zinc-400 flex items-center gap-1.5">
+                            <i data-lucide="package" class="w-3.5 h-3.5 text-indigo-400"></i>
+                            <span>当前讲解 SKU</span>
                         </label>
-                        <button
-                            id="formatJsonBtn"
-                            type="button"
-                            class="text-[11px] text-zinc-400 hover:text-zinc-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                        >
-                            <i data-lucide="braces" class="w-3 h-3"></i>
-                            格式化
-                        </button>
+                        <span id="skuPriceTag" class="text-[11px] font-mono text-emerald-300">¥199.00 · 30ml</span>
                     </div>
-                    <textarea
-                        id="snapshotEditor"
-                        spellcheck="false"
-                        class="flex-1 w-full rounded-lg bg-zinc-950 border border-zinc-800 focus:border-zinc-600 focus:outline-none p-3 font-mono text-xs leading-relaxed text-zinc-200 resize-none"
-                    ></textarea>
+                    <select
+                        id="skuSelect"
+                        class="w-full rounded-md bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-zinc-600 cursor-pointer"
+                    >
+                        <option value="12345">12345 · 控油修护精华液（水杨酸/烟酰胺/透明质酸）</option>
+                        <option value="12346">12346 · 氨基酸净透洁面乳（温和清洁/舒缓/保湿）</option>
+                        <option value="12348">12348 · 玻色因紧致修护面霜（紧致/修护屏障）</option>
+                        <option value="20001">20001 · 主动降噪蓝牙耳机（45dB降噪/蓝牙5.4）</option>
+                    </select>
                 </div>
 
-                <!-- Send Action -->
-                <div class="flex items-center gap-2 pt-1">
-                    <button
-                        id="sendSnapshotBtn"
-                        type="button"
-                        class="flex-1 inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-zinc-100 hover:bg-white active:bg-zinc-200 text-zinc-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        <i data-lucide="zap" class="w-4 h-4"></i>
-                        <span>发送模拟快照</span>
-                    </button>
+                <!-- Live Traffic & Conversion Controls -->
+                <div class="grid grid-cols-3 gap-2">
+                    <!-- Online Users -->
+                    <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2 space-y-1">
+                        <div class="text-[10px] text-zinc-500">在线人数</div>
+                        <div id="onlineUsersVal" class="text-sm font-semibold font-mono text-zinc-100 tabular-nums">1200</div>
+                        <input id="onlineUsersSlider" type="range" min="100" max="4000" step="50" value="1200" class="w-full h-1 cursor-pointer" />
+                    </div>
+
+                    <!-- Click Trend -->
+                    <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2 space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] text-zinc-500">点击趋势</span>
+                            <span id="clickDeltaVal" class="text-[10px] font-mono text-emerald-300 tabular-nums">+18%</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-0.5 text-[10px] font-mono">
+                            <button type="button" data-trend="UP" class="trend-btn py-0.5 rounded border cursor-pointer">UP</button>
+                            <button type="button" data-trend="FLAT" class="trend-btn py-0.5 rounded border cursor-pointer">平</button>
+                            <button type="button" data-trend="DOWN" class="trend-btn py-0.5 rounded border cursor-pointer">DN</button>
+                        </div>
+                        <input id="clickDeltaSlider" type="range" min="1" max="50" step="1" value="18" class="w-full h-1 cursor-pointer" />
+                    </div>
+
+                    <!-- Conversion Rate -->
+                    <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2 space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] text-zinc-500">转化率</span>
+                            <span id="highIntentBadge" class="hidden text-[9px] font-semibold text-rose-300">高意向</span>
+                        </div>
+                        <div id="conversionVal" class="text-sm font-semibold font-mono text-zinc-100 tabular-nums">12%</div>
+                        <input id="conversionSlider" type="range" min="1" max="45" step="1" value="12" class="w-full h-1 cursor-pointer" />
+                    </div>
                 </div>
+            </div>
+
+            <!-- Card 2: 30s Raw Danmaku Stream + Real Backend InteractionAnalyzer Output -->
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col gap-3 flex-1 min-h-0 backdrop-blur-sm">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4 text-indigo-400"></i>
+                        <h2 class="text-sm font-semibold text-zinc-100">互动理解实时输出</h2>
+                        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                            InteractionAnalyzer
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-[10px] font-mono">
+                        <span id="windowCountBadge" class="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300 tabular-nums">0 条/30s</span>
+                        <button id="clearDanmakuBtn" type="button" class="text-zinc-500 hover:text-zinc-300 cursor-pointer">清窗</button>
+                    </div>
+                </div>
+
+                <!-- Authoritative Backend InteractionAnalyzer Result Panel -->
+                <div id="keywordStatsBox" class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5 space-y-2">
+                    <div class="flex items-center justify-between gap-2 text-[10px]">
+                        <span class="text-zinc-500">后端聚合结果（/stream/{room}/interaction）</span>
+                        <span id="signalSummaryText" class="font-mono text-zinc-400">等待后端分析</span>
+                    </div>
+                    <div id="backendSignalPills" class="flex flex-wrap gap-1.5 hidden"></div>
+                    <div id="keywordBars" class="space-y-1.5">
+                        <div class="text-[11px] text-zinc-600 text-center py-2">
+                            上报弹幕后，实时展示后端 InteractionAnalyzer 计算的 HotQuestion 频次、负面异议与高意向判定
+                        </div>
+                    </div>
+                    <div id="backendNegativeBox" class="hidden pt-1.5 border-t border-zinc-800/80 space-y-1">
+                        <div class="text-[10px] text-amber-400/90">后端识别负面评论（negativeComments）</div>
+                        <div id="backendNegativeList" class="flex flex-wrap gap-1"></div>
+                    </div>
+                </div>
+
+                <!-- Raw 30s Sliding Danmaku Input Stream -->
+                <div id="danmakuFeed" class="flex-1 min-h-[100px] max-h-[155px] overflow-y-auto rounded-lg bg-zinc-950/70 border border-zinc-800/80 p-2.5 space-y-1.5">
+                    <div class="text-[11px] text-zinc-600 text-center py-5">
+                        近 30 秒原始弹幕输入窗为空
+                    </div>
+                </div>
+
+                <!-- Quick Danmaku Injection Chips (dynamic per SKU) -->
+                <div class="space-y-2">
+                    <div id="quickChipsContainer" class="flex flex-wrap gap-1.5"></div>
+                    <form id="customDanmakuForm" class="flex items-center gap-1.5">
+                        <input
+                            id="customDanmakuInput"
+                            type="text"
+                            placeholder="输入自定义弹幕回车注入 30s 窗口…"
+                            class="flex-1 h-8 rounded-lg bg-zinc-950 border border-zinc-800 focus:border-zinc-600 px-2.5 text-xs text-zinc-100 focus:outline-none"
+                        />
+                        <button
+                            type="submit"
+                            class="h-8 px-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-zinc-200 cursor-pointer transition-colors"
+                        >
+                            + 弹幕
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Dispatch Controls -->
+                <div class="flex items-center justify-between gap-2 pt-1 border-t border-zinc-800/80">
+                    <label class="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
+                        <input id="autoDispatchToggle" type="checkbox" checked class="rounded border-zinc-700 bg-zinc-950 accent-emerald-500 cursor-pointer" />
+                        <span>自动上报</span>
+                        <span id="dispatchCountdown" class="font-mono text-[10px] text-zinc-500"></span>
+                    </label>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] font-mono text-zinc-500 hidden sm:inline">
+                            seq:<strong id="seqBadge" class="text-zinc-300 ml-0.5">--</strong>
+                        </span>
+                        <button
+                            id="sendSnapshotBtn"
+                            type="button"
+                            class="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-zinc-100 hover:bg-white active:bg-zinc-200 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                            <span>立即上报快照</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Collapsible Raw JSON Debug Drawer -->
+                <details class="rounded-lg bg-zinc-950/70 border border-zinc-800/80 text-xs">
+                    <summary class="px-3 py-2 text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer select-none flex items-center justify-between">
+                        <span>展开原始快照 JSON（高级调试）</span>
+                        <span class="font-mono text-[10px] text-zinc-600">POST /api/live/snapshots</span>
+                    </summary>
+                    <div class="p-2.5 pt-0 space-y-2">
+                        <textarea
+                            id="snapshotEditor"
+                            rows="9"
+                            spellcheck="false"
+                            class="w-full rounded-md bg-zinc-950 border border-zinc-800 focus:border-zinc-600 focus:outline-none p-2 font-mono text-[11px] leading-relaxed text-zinc-300 resize-y"
+                        ></textarea>
+                        <div class="flex items-center justify-end gap-2">
+                            <button id="syncJsonBtn" type="button" class="text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer">从上方状态同步</button>
+                            <button id="sendRawJsonBtn" type="button" class="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-100 cursor-pointer">发送此 JSON</button>
+                        </div>
+                    </div>
+                </details>
             </div>
         </section>
 
@@ -262,7 +415,7 @@
             <!-- Hero Teleprompter Card -->
             <div
                 id="heroPromptCard"
-                class="relative overflow-hidden bg-zinc-900/80 border border-zinc-800 rounded-xl p-5 sm:p-6 flex flex-col justify-between min-h-[290px] backdrop-blur-sm"
+                class="relative overflow-hidden bg-zinc-900/80 border border-zinc-800 rounded-xl p-5 sm:p-6 flex flex-col justify-between min-h-[300px] backdrop-blur-sm"
             >
                 <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent"></div>
 
@@ -289,7 +442,7 @@
                         </div>
                         <p class="text-sm font-medium text-zinc-400">等待实时提词推送…</p>
                         <p class="text-xs text-zinc-600 mt-1">
-                            在左侧点击一键场景或发送快照，合规划术将即时上屏
+                            点击顶栏「开始动态演示」或连点左侧弹幕芯片触发实时提词
                         </p>
                     </div>
 
@@ -314,7 +467,7 @@
             </div>
 
             <!-- Scrollable Prompt History Timeline -->
-            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col flex-1 min-h-[260px] max-h-[420px] backdrop-blur-sm">
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 flex flex-col flex-1 min-h-[280px] max-h-[520px] backdrop-blur-sm">
                 <div class="flex items-center justify-between mb-3">
                     <div class="flex items-center gap-2">
                         <i data-lucide="history" class="w-4 h-4 text-zinc-400"></i>
@@ -334,7 +487,7 @@
                 </div>
 
                 <div id="historyTimeline" class="flex-1 overflow-y-auto space-y-2.5 pr-1">
-                    <div id="historyEmpty" class="h-full flex items-center justify-center text-xs text-zinc-600 py-10">
+                    <div class="h-full flex items-center justify-center text-xs text-zinc-600 py-10">
                         暂无历史提词记录
                     </div>
                 </div>
@@ -424,9 +577,7 @@
                     <div class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 mb-2">
                         各节点平均耗时 (ms)
                     </div>
-                    <div id="nodeLatencyGrid" class="grid grid-cols-2 gap-2">
-                        <!-- Rendered dynamically for the 6 nodes -->
-                    </div>
+                    <div id="nodeLatencyGrid" class="grid grid-cols-2 gap-2"></div>
                 </div>
             </div>
         </section>
@@ -439,6 +590,9 @@
         (function () {
             'use strict';
 
+            const WINDOW_MS = 30000;
+            const SPAM_THRESHOLD = 3;
+
             const NODES = [
                 { key: 'interaction', label: 'interaction' },
                 { key: 'sellingpoint', label: 'sellingpoint' },
@@ -448,111 +602,143 @@
                 { key: 'compliance', label: 'compliance' }
             ];
 
-            const SCENARIOS = {
-                oilControlSpam: {
-                    label: '控油精华 · 油皮刷屏',
-                    payload: {
-                        messages: ['油皮能用吗？', '油皮能用吗？', '油皮能用吗？'],
-                        onlineUsers: 1200,
-                        clickTrendDirection: 'UP',
-                        clickTrendDelta: 0.18,
-                        conversionRate: 0.12,
-                        currentStage: 'PRODUCT_PITCH',
-                        elapsedSeconds: 120,
-                        plannedSeconds: 300,
-                        currentProductId: '12345'
-                    }
+            const PRODUCTS = {
+                '12345': {
+                    skuId: '12345',
+                    name: '控油修护精华液',
+                    spec: '30ml',
+                    price: '¥199.00',
+                    chips: [
+                        { text: '油皮能用吗？', tag: '卖点', color: 'emerald' },
+                        { text: '价格太贵了', tag: '异议', color: 'amber' },
+                        { text: '快上链接！', tag: '促单', color: 'rose' },
+                        { text: '主播今天衣服真好看', tag: '闲聊', color: 'sky' }
+                    ]
                 },
-                priceObjection: {
-                    label: '价格太贵 · 负面吐槽',
-                    payload: {
-                        messages: ['价格太贵了', '199有点贵', '太贵了不划算'],
-                        onlineUsers: 850,
-                        clickTrendDirection: 'DOWN',
-                        clickTrendDelta: 0.12,
-                        conversionRate: 0.05,
-                        currentStage: 'PRODUCT_PITCH',
-                        elapsedSeconds: 150,
-                        plannedSeconds: 300,
-                        currentProductId: '12345'
-                    }
+                '12346': {
+                    skuId: '12346',
+                    name: '氨基酸净透洁面乳',
+                    spec: '150g',
+                    price: '¥79.00',
+                    chips: [
+                        { text: '敏感肌能用吗？', tag: '卖点', color: 'emerald' },
+                        { text: '洗完会紧绷吗？', tag: '卖点', color: 'emerald' },
+                        { text: '快上链接！', tag: '促单', color: 'rose' },
+                        { text: '背景音乐叫什么？', tag: '闲聊', color: 'sky' }
+                    ]
                 },
-                highIntentLink: {
-                    label: '刷屏上链接 · 高意向促单',
-                    payload: {
-                        messages: ['上链接', '怎么买？', '快上链接', '马上拍两瓶'],
-                        onlineUsers: 2100,
-                        clickTrendDirection: 'UP',
-                        clickTrendDelta: 0.35,
-                        conversionRate: 0.28,
-                        currentStage: 'PRODUCT_PITCH',
-                        elapsedSeconds: 140,
-                        plannedSeconds: 300,
-                        currentProductId: '12345'
-                    }
+                '12348': {
+                    skuId: '12348',
+                    name: '玻色因紧致修护面霜',
+                    spec: '50g',
+                    price: '¥269.00',
+                    chips: [
+                        { text: '玻色因紧致效果好吗？', tag: '卖点', color: 'emerald' },
+                        { text: '价格太贵了', tag: '异议', color: 'amber' },
+                        { text: '怎么买？上链接', tag: '促单', color: 'rose' },
+                        { text: '主播口红色号是什么', tag: '闲聊', color: 'sky' }
+                    ]
                 },
-                casualChatter: {
-                    label: '闲聊家常 · 静默不打断',
-                    payload: {
-                        messages: ['主播今天衣服真好看', '背景音乐叫什么名字？'],
-                        onlineUsers: 600,
-                        clickTrendDirection: 'FLAT',
-                        clickTrendDelta: 0.0,
-                        conversionRate: 0.04,
-                        currentStage: 'PRODUCT_PITCH',
-                        elapsedSeconds: 60,
-                        plannedSeconds: 300,
-                        currentProductId: '12345'
-                    }
+                '20001': {
+                    skuId: '20001',
+                    name: '主动降噪蓝牙耳机',
+                    spec: '45dB降噪',
+                    price: '¥299.00',
+                    chips: [
+                        { text: '降噪效果怎么样？', tag: '卖点', color: 'emerald' },
+                        { text: '续航能用多久？', tag: '卖点', color: 'emerald' },
+                        { text: '快上链接马上拍', tag: '促单', color: 'rose' },
+                        { text: '价格太贵了', tag: '异议', color: 'amber' }
+                    ]
                 }
             };
-
-            function seqStorageKey(roomId) {
-                return `teleprompter:nextSeq:${roomId}`;
-            }
-
-            function allocateNextSeq(roomId, minSeq) {
-                let stored = 0;
-                try {
-                    stored = Number(window.localStorage.getItem(seqStorageKey(roomId)) || 0);
-                } catch (_ignored) {
-                    stored = 0;
-                }
-                const candidate = Math.max(
-                    Number.isFinite(stored) ? stored : 0,
-                    Number.isFinite(minSeq) ? minSeq : 0,
-                    Date.now()
-                );
-                try {
-                    window.localStorage.setItem(seqStorageKey(roomId), String(candidate));
-                } catch (_ignored) {
-                    // Ignore storage quota or private mode restrictions
-                }
-                return candidate;
-            }
 
             const state = {
                 roomId: 'room-01',
                 nextSeq: allocateNextSeq('room-01', 1),
-                activeScenario: 'oilControlSpam',
                 eventSource: null,
+                interactionSource: null,
+                latestInteraction: null,
                 history: [],
                 seenEventIds: new Set(),
                 selectedEventId: null,
                 metricsTimer: null,
-                pollingMetrics: false
+                pollingMetrics: false,
+
+                // Dynamic live broadcast state
+                live: {
+                    currentStage: 'PRODUCT_PITCH',
+                    elapsedSeconds: 120,
+                    plannedSeconds: 300,
+                    currentProductId: '12345',
+                    onlineUsers: 1200,
+                    clickTrendDirection: 'UP',
+                    clickTrendDelta: 0.18,
+                    conversionRate: 0.12
+                },
+                danmakuWindow: [],
+                danmakuSeq: 0,
+
+                // Dynamic simulator engine
+                simRunning: false,
+                simSpeed: 1,
+                simElapsedTicks: 0,
+                simTimer: null,
+                sending: false,
+                pendingDispatchHint: null,
+                dispatchDebounceTimer: null,
+                autoDispatchCountdown: 5,
+                userEditedRawJson: false
             };
 
             const els = {
+                simModeBadge: document.getElementById('simModeBadge'),
+                toggleDemoBtn: document.getElementById('toggleDemoBtn'),
+                toggleDemoIcon: document.getElementById('toggleDemoIcon'),
+                toggleDemoText: document.getElementById('toggleDemoText'),
+                resetSimBtn: document.getElementById('resetSimBtn'),
                 roomIdInput: document.getElementById('roomIdInput'),
                 ssePing: document.getElementById('ssePing'),
                 sseDot: document.getElementById('sseDot'),
                 sseStatusText: document.getElementById('sseStatusText'),
                 reconnectBtn: document.getElementById('reconnectBtn'),
+
+                actStatusPill: document.getElementById('actStatusPill'),
+                stageSwitchAlert: document.getElementById('stageSwitchAlert'),
+                elapsedText: document.getElementById('elapsedText'),
+                plannedText: document.getElementById('plannedText'),
+                progressPctText: document.getElementById('progressPctText'),
+                stageProgressBar: document.getElementById('stageProgressBar'),
+                elapsedSlider: document.getElementById('elapsedSlider'),
+                skuSelect: document.getElementById('skuSelect'),
+                skuPriceTag: document.getElementById('skuPriceTag'),
+                onlineUsersVal: document.getElementById('onlineUsersVal'),
+                onlineUsersSlider: document.getElementById('onlineUsersSlider'),
+                clickDeltaVal: document.getElementById('clickDeltaVal'),
+                clickDeltaSlider: document.getElementById('clickDeltaSlider'),
+                conversionVal: document.getElementById('conversionVal'),
+                conversionSlider: document.getElementById('conversionSlider'),
+                highIntentBadge: document.getElementById('highIntentBadge'),
+
+                windowCountBadge: document.getElementById('windowCountBadge'),
+                clearDanmakuBtn: document.getElementById('clearDanmakuBtn'),
+                signalSummaryText: document.getElementById('signalSummaryText'),
+                backendSignalPills: document.getElementById('backendSignalPills'),
+                keywordBars: document.getElementById('keywordBars'),
+                backendNegativeBox: document.getElementById('backendNegativeBox'),
+                backendNegativeList: document.getElementById('backendNegativeList'),
+                danmakuFeed: document.getElementById('danmakuFeed'),
+                quickChipsContainer: document.getElementById('quickChipsContainer'),
+                customDanmakuForm: document.getElementById('customDanmakuForm'),
+                customDanmakuInput: document.getElementById('customDanmakuInput'),
+                autoDispatchToggle: document.getElementById('autoDispatchToggle'),
+                dispatchCountdown: document.getElementById('dispatchCountdown'),
                 seqBadge: document.getElementById('seqBadge'),
-                snapshotEditor: document.getElementById('snapshotEditor'),
-                formatJsonBtn: document.getElementById('formatJsonBtn'),
                 sendSnapshotBtn: document.getElementById('sendSnapshotBtn'),
+                snapshotEditor: document.getElementById('snapshotEditor'),
+                syncJsonBtn: document.getElementById('syncJsonBtn'),
+                sendRawJsonBtn: document.getElementById('sendRawJsonBtn'),
+
                 heroEmptyState: document.getElementById('heroEmptyState'),
                 heroScriptWrapper: document.getElementById('heroScriptWrapper'),
                 heroFinalScript: document.getElementById('heroFinalScript'),
@@ -575,6 +761,30 @@
                 nodeLatencyGrid: document.getElementById('nodeLatencyGrid'),
                 toastContainer: document.getElementById('toastContainer')
             };
+
+            function seqStorageKey(roomId) {
+                return `teleprompter:nextSeq:${roomId}`;
+            }
+
+            function allocateNextSeq(roomId, minSeq) {
+                let stored = 0;
+                try {
+                    stored = Number(window.localStorage.getItem(seqStorageKey(roomId)) || 0);
+                } catch (_ignored) {
+                    stored = 0;
+                }
+                const candidate = Math.max(
+                    Number.isFinite(stored) ? stored : 0,
+                    Number.isFinite(minSeq) ? minSeq : 0,
+                    Date.now()
+                );
+                try {
+                    window.localStorage.setItem(seqStorageKey(roomId), String(candidate));
+                } catch (_ignored) {
+                    // Ignore storage restrictions
+                }
+                return candidate;
+            }
 
             function escapeHtml(value) {
                 return String(value ?? '')
@@ -617,7 +827,510 @@
                     toast.style.opacity = '0';
                     toast.style.transition = 'opacity 200ms ease';
                     setTimeout(() => toast.remove(), 220);
-                }, 3200);
+                }, 2600);
+            }
+
+            function pruneDanmakuWindow() {
+                const cutoff = Date.now() - WINDOW_MS;
+                const before = state.danmakuWindow.length;
+                state.danmakuWindow = state.danmakuWindow.filter((item) => item.ts >= cutoff);
+                return state.danmakuWindow.length !== before;
+            }
+
+            function scheduleSnapshotDispatch(hint, delayMs) {
+                if (state.dispatchDebounceTimer) {
+                    clearTimeout(state.dispatchDebounceTimer);
+                }
+                state.dispatchDebounceTimer = setTimeout(() => {
+                    state.dispatchDebounceTimer = null;
+                    sendCurrentSnapshot(hint);
+                }, delayMs);
+            }
+
+            function addDanmaku(rawText, options) {
+                const text = String(rawText || '').trim();
+                if (!text) {
+                    return;
+                }
+                pruneDanmakuWindow();
+                state.danmakuSeq += 1;
+                state.danmakuWindow.push({
+                    id: state.danmakuSeq,
+                    text,
+                    ts: Date.now()
+                });
+                if (state.danmakuWindow.length > 60) {
+                    state.danmakuWindow.shift();
+                }
+                renderDanmakuFeed();
+                syncRawJsonFromState();
+
+                if (options && options.dispatchToBackend && els.autoDispatchToggle.checked) {
+                    scheduleSnapshotDispatch(options.hint || '已同步弹幕窗口至后端分析', 180);
+                }
+            }
+
+            function renderDanmakuFeed() {
+                pruneDanmakuWindow();
+                els.windowCountBadge.textContent = `${state.danmakuWindow.length} 条/30s`;
+
+                if (state.danmakuWindow.length === 0) {
+                    els.danmakuFeed.innerHTML = '<div class="text-[11px] text-zinc-600 text-center py-5">近 30 秒原始弹幕输入窗为空</div>';
+                } else {
+                    const now = Date.now();
+                    els.danmakuFeed.innerHTML = state.danmakuWindow
+                        .slice(-16)
+                        .reverse()
+                        .map((item) => {
+                            const remainSec = Math.max(0, Math.ceil((WINDOW_MS - (now - item.ts)) / 1000));
+                            return `
+                                <div class="chat-in flex items-center justify-between gap-2 text-xs px-2 py-1 rounded-md bg-zinc-900/70 border border-zinc-800/60">
+                                    <div class="flex items-center gap-1.5 min-w-0">
+                                        <span class="w-1.5 h-1.5 rounded-full shrink-0 bg-zinc-500"></span>
+                                        <span class="text-zinc-200 truncate">${escapeHtml(item.text)}</span>
+                                    </div>
+                                    <span class="text-[10px] font-mono text-zinc-500 shrink-0 tabular-nums">${remainSec}s</span>
+                                </div>
+                            `;
+                        })
+                        .join('');
+                }
+            }
+
+            function renderBackendInteraction(streamEvent) {
+                if (!streamEvent || !streamEvent.interaction) {
+                    els.signalSummaryText.textContent = '等待后端分析';
+                    els.backendSignalPills.classList.add('hidden');
+                    els.backendSignalPills.innerHTML = '';
+                    els.keywordBars.innerHTML = '<div class="text-[11px] text-zinc-600 text-center py-2">上报弹幕后，实时展示后端 InteractionAnalyzer 计算的 HotQuestion 频次、负面异议与高意向判定</div>';
+                    els.backendNegativeBox.classList.add('hidden');
+                    els.backendNegativeList.innerHTML = '';
+                    return;
+                }
+
+                const data = streamEvent.interaction;
+                const signalType = String(data.questionSignalType || 'NONE').toUpperCase();
+                els.signalSummaryText.textContent = `seq #${streamEvent.seq} · ${formatClock(streamEvent.analyzedAt)}`;
+
+                // Render authoritative backend signal pills
+                const pills = [];
+                if (signalType === 'SPAM') {
+                    pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">SPAM · 触发刷屏</span>');
+                } else if (signalType === 'NORMAL') {
+                    pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">NORMAL · 热点聚合</span>');
+                } else {
+                    pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800">NONE · 无热点问题</span>');
+                }
+
+                if (data.highPurchaseIntent) {
+                    pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/35">highPurchaseIntent=true</span>');
+                } else {
+                    pills.push('<span class="px-2 py-0.5 rounded-md text-[10px] font-mono bg-zinc-900 text-zinc-500 border border-zinc-800">intent=false</span>');
+                }
+
+                const negatives = Array.isArray(data.negativeComments) ? data.negativeComments : [];
+                if (negatives.length > 0) {
+                    pills.push(`<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/35">负面异议 &times;${negatives.length}</span>`);
+                }
+                els.backendSignalPills.innerHTML = pills.join('');
+                els.backendSignalPills.classList.remove('hidden');
+
+                // Combine spamTrigger + questions returned directly by Java RuleBasedInteractionAnalyzer
+                const hotQuestions = [];
+                if (data.spamTrigger && data.spamTrigger.text) {
+                    hotQuestions.push({ text: data.spamTrigger.text, count: data.spamTrigger.count, isTrigger: true });
+                }
+                if (Array.isArray(data.questions)) {
+                    for (const q of data.questions) {
+                        if (q && q.text) {
+                            hotQuestions.push({ text: q.text, count: q.count, isTrigger: false });
+                        }
+                    }
+                }
+
+                if (hotQuestions.length === 0) {
+                    els.keywordBars.innerHTML = '<div class="text-[11px] text-zinc-500 text-center py-1.5">后端未聚合到有效提问（QuestionSignal.None）</div>';
+                } else {
+                    const maxCount = Math.max(SPAM_THRESHOLD, ...hotQuestions.map((q) => Number(q.count) || 0));
+                    els.keywordBars.innerHTML = hotQuestions
+                        .slice(0, 5)
+                        .map((q) => {
+                            const count = Number(q.count) || 0;
+                            const pct = Math.min(100, Math.round((count / maxCount) * 100));
+                            const barCls = q.isTrigger ? 'bg-emerald-400' : 'bg-indigo-400';
+                            const tagHtml = q.isTrigger
+                                ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">trigger</span>'
+                                : '<span class="text-[9px] text-zinc-500">HotQuestion</span>';
+                            return `
+                                <div class="space-y-1">
+                                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                                        <span class="truncate text-zinc-200">${escapeHtml(q.text)}</span>
+                                        <div class="flex items-center gap-1.5 shrink-0">
+                                            ${tagHtml}
+                                            <span class="font-mono font-semibold text-zinc-100 tabular-nums">&times;${count}</span>
+                                        </div>
+                                    </div>
+                                    <div class="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+                                        <div class="h-full rounded-full transition-all duration-200 ${barCls}" style="width: ${pct}%"></div>
+                                    </div>
+                                </div>
+                            `;
+                        })
+                        .join('');
+                }
+
+                if (negatives.length > 0) {
+                    els.backendNegativeBox.classList.remove('hidden');
+                    els.backendNegativeList.innerHTML = negatives
+                        .map((c) => `<span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-500/15 text-amber-200 border border-amber-500/30">${escapeHtml(c)}</span>`)
+                        .join('');
+                } else {
+                    els.backendNegativeBox.classList.add('hidden');
+                    els.backendNegativeList.innerHTML = '';
+                }
+            }
+
+            function renderQuickChips() {
+                const product = PRODUCTS[state.live.currentProductId] || PRODUCTS['12345'];
+                const chipStyles = {
+                    emerald: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20',
+                    amber: 'border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20',
+                    rose: 'border-rose-500/30 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20',
+                    sky: 'border-sky-500/30 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20'
+                };
+                els.quickChipsContainer.innerHTML = product.chips
+                    .map(
+                        (chip, idx) => `
+                        <button
+                            type="button"
+                            data-chip-index="${idx}"
+                            class="quick-chip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${chipStyles[chip.color] || chipStyles.emerald}"
+                        >
+                            <span>+ ${escapeHtml(chip.text)}</span>
+                        </button>
+                    `
+                    )
+                    .join('');
+
+                els.quickChipsContainer.querySelectorAll('.quick-chip').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const chip = product.chips[Number(btn.dataset.chipIndex)];
+                        if (chip) {
+                            addDanmaku(chip.text, { dispatchToBackend: true });
+                        }
+                    });
+                });
+            }
+
+            function renderLiveStatePanel() {
+                const l = state.live;
+                document.querySelectorAll('.stage-btn').forEach((btn) => {
+                    const active = btn.dataset.stage === l.currentStage;
+                    btn.className = `stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center ${
+                        active
+                            ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200 shadow-sm'
+                            : 'bg-zinc-950/70 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                    }`;
+                });
+
+                const pct = Math.min(100, Math.round((l.elapsedSeconds / Math.max(1, l.plannedSeconds)) * 100));
+                const overThreshold = l.elapsedSeconds / Math.max(1, l.plannedSeconds) >= 0.85;
+                els.elapsedText.textContent = String(l.elapsedSeconds);
+                els.plannedText.textContent = String(l.plannedSeconds);
+                els.progressPctText.textContent = `${pct}%`;
+                els.stageProgressBar.style.width = `${pct}%`;
+                els.stageProgressBar.className = `h-full rounded-full transition-all duration-300 ${overThreshold ? 'bg-amber-400' : 'bg-emerald-400'}`;
+                els.stageSwitchAlert.classList.toggle('hidden', !overThreshold);
+                els.elapsedSlider.max = String(Math.max(l.plannedSeconds + 60, l.elapsedSeconds));
+                els.elapsedSlider.value = String(l.elapsedSeconds);
+
+                const prod = PRODUCTS[l.currentProductId] || PRODUCTS['12345'];
+                els.skuSelect.value = prod.skuId;
+                els.skuPriceTag.textContent = `${prod.price} · ${prod.spec}`;
+
+                els.onlineUsersVal.textContent = String(l.onlineUsers);
+                els.onlineUsersSlider.value = String(l.onlineUsers);
+
+                document.querySelectorAll('.trend-btn').forEach((btn) => {
+                    const active = btn.dataset.trend === l.clickTrendDirection;
+                    const activeColor =
+                        l.clickTrendDirection === 'UP'
+                            ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
+                            : l.clickTrendDirection === 'DOWN'
+                                ? 'bg-rose-500/20 border-rose-500/50 text-rose-200'
+                                : 'bg-zinc-700/80 border-zinc-500 text-zinc-100';
+                    btn.className = `trend-btn py-0.5 rounded border cursor-pointer ${
+                        active ? activeColor : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+                    }`;
+                });
+
+                const deltaPct = Math.round(l.clickTrendDelta * 100);
+                if (l.clickTrendDirection === 'FLAT') {
+                    els.clickDeltaVal.textContent = '0%';
+                    els.clickDeltaVal.className = 'text-[10px] font-mono text-zinc-400 tabular-nums';
+                    els.clickDeltaSlider.disabled = true;
+                } else {
+                    const sign = l.clickTrendDirection === 'UP' ? '+' : '-';
+                    els.clickDeltaVal.textContent = `${sign}${deltaPct}%`;
+                    els.clickDeltaVal.className = `text-[10px] font-mono tabular-nums ${
+                        l.clickTrendDirection === 'UP' ? 'text-emerald-300' : 'text-rose-300'
+                    }`;
+                    els.clickDeltaSlider.disabled = false;
+                    els.clickDeltaSlider.value = String(Math.max(1, deltaPct));
+                }
+
+                const convPct = Math.round(l.conversionRate * 100);
+                els.conversionVal.textContent = `${convPct}%`;
+                els.conversionSlider.value = String(convPct);
+                els.highIntentBadge.classList.toggle('hidden', l.conversionRate < 0.2);
+
+                els.seqBadge.textContent = String(state.nextSeq);
+                syncRawJsonFromState();
+            }
+
+            function buildCurrentSnapshotPayload() {
+                pruneDanmakuWindow();
+                const l = state.live;
+                const isFlat = l.clickTrendDirection === 'FLAT';
+                return {
+                    roomId: state.roomId,
+                    eventId: '',
+                    seq: state.nextSeq,
+                    messages: state.danmakuWindow.map((item) => item.text),
+                    onlineUsers: l.onlineUsers,
+                    clickTrendDirection: l.clickTrendDirection,
+                    clickTrendDelta: isFlat ? 0.0 : Number(Math.max(0.01, l.clickTrendDelta).toFixed(2)),
+                    conversionRate: Number(l.conversionRate.toFixed(2)),
+                    currentStage: l.currentStage,
+                    elapsedSeconds: l.elapsedSeconds,
+                    plannedSeconds: l.plannedSeconds,
+                    currentProductId: l.currentProductId
+                };
+            }
+
+            function syncRawJsonFromState(force) {
+                if (!force && state.userEditedRawJson) {
+                    return;
+                }
+                els.snapshotEditor.value = JSON.stringify(buildCurrentSnapshotPayload(), null, 2);
+            }
+
+            async function postSnapshotPayload(payload, toastHint, silent) {
+                if (state.sending) {
+                    state.pendingDispatchHint = toastHint || '同步最新直播状态';
+                    return;
+                }
+                state.sending = true;
+                els.sendSnapshotBtn.disabled = true;
+                try {
+                    if (!payload.roomId || !String(payload.roomId).trim()) {
+                        payload.roomId = state.roomId;
+                    }
+                    if (payload.roomId !== state.roomId) {
+                        els.roomIdInput.value = payload.roomId;
+                        connectSse(false);
+                    }
+
+                    const response = await fetch('/api/live/snapshots', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const text = await response.text();
+                    let body = {};
+                    try {
+                        body = text ? JSON.parse(text) : {};
+                    } catch (_ignored) {
+                        body = { raw: text };
+                    }
+
+                    if (!response.ok) {
+                        showToast(`上报失败 (HTTP ${response.status})`, body.error || text || '请求被拒绝', 'error');
+                        return;
+                    }
+
+                    const sentSeq = Number(payload.seq) || state.nextSeq;
+                    state.nextSeq = allocateNextSeq(payload.roomId, Math.max(state.nextSeq + 1, sentSeq + 1));
+                    els.seqBadge.textContent = String(state.nextSeq);
+                    state.userEditedRawJson = false;
+                    syncRawJsonFromState(true);
+
+                    if (!silent) {
+                        showToast(
+                            toastHint || `快照已上报 (seq #${body.seq ?? sentSeq})`,
+                            `窗口 ${payload.messages.length} 条弹幕 · ${payload.currentStage} (${payload.elapsedSeconds}s/${payload.plannedSeconds}s)`,
+                            'success'
+                        );
+                    }
+                } catch (err) {
+                    showToast('网络请求异常', err.message || '无法连接后端服务', 'error');
+                } finally {
+                    state.sending = false;
+                    els.sendSnapshotBtn.disabled = false;
+                    if (state.pendingDispatchHint) {
+                        const nextHint = state.pendingDispatchHint;
+                        state.pendingDispatchHint = null;
+                        sendCurrentSnapshot(nextHint, true);
+                    }
+                }
+            }
+
+            function sendCurrentSnapshot(toastHint, silent) {
+                return postSnapshotPayload(buildCurrentSnapshotPayload(), toastHint, silent);
+            }
+
+            // 4-Act Automatic Dynamic Live Demo Script
+            function runDemoTick() {
+                state.simElapsedTicks += 1;
+                const t = state.simElapsedTicks;
+
+                // Advance live clock by chosen speed
+                state.live.elapsedSeconds = Math.min(state.live.plannedSeconds + 30, state.live.elapsedSeconds + state.simSpeed);
+
+                // Realistic subtle online-user fluctuation
+                const jitter = Math.floor(Math.random() * 25) - 12;
+                state.live.onlineUsers = Math.max(150, Math.min(4000, state.live.onlineUsers + jitter));
+
+                // Scripted 4-Act progression (real backend InteractionAnalyzer aggregates each step!)
+                if (t === 1) {
+                    state.live.currentStage = 'PRODUCT_PITCH';
+                    state.live.currentProductId = '12345';
+                    state.live.elapsedSeconds = 110;
+                    state.live.plannedSeconds = 300;
+                    state.live.onlineUsers = 1220;
+                    state.live.clickTrendDirection = 'UP';
+                    state.live.clickTrendDelta = 0.16;
+                    state.live.conversionRate = 0.12;
+                    state.danmakuWindow = [];
+                    renderQuickChips();
+                    els.actStatusPill.textContent = '第 1 幕 · 油皮高频刷屏';
+                    addDanmaku('油皮能用吗？');
+                    sendCurrentSnapshot('第 1 幕 · 弹幕流入 (1/3)', true);
+                } else if (t === 2) {
+                    addDanmaku('油皮能用吗？');
+                    sendCurrentSnapshot('第 1 幕 · 弹幕流入 (2/3)', true);
+                } else if (t === 3) {
+                    addDanmaku('油皮能用吗？');
+                    sendCurrentSnapshot('第 1 幕 · 触发油皮刷屏卖点');
+                } else if (t === 9) {
+                    state.danmakuWindow = [];
+                    state.live.onlineUsers = 860;
+                    state.live.clickTrendDirection = 'DOWN';
+                    state.live.clickTrendDelta = 0.12;
+                    state.live.conversionRate = 0.05;
+                    els.actStatusPill.textContent = '第 2 幕 · 价格异议吐槽';
+                    addDanmaku('价格太贵了');
+                    sendCurrentSnapshot('第 2 幕 · 价格异议流入', true);
+                } else if (t === 10) {
+                    addDanmaku('199有点贵');
+                    sendCurrentSnapshot('第 2 幕 · 价格异议升温', true);
+                } else if (t === 11) {
+                    addDanmaku('太贵了不划算');
+                    sendCurrentSnapshot('第 2 幕 · 触发价格性价比回应');
+                } else if (t === 17) {
+                    state.danmakuWindow = [];
+                    state.live.onlineUsers = 2150;
+                    state.live.clickTrendDirection = 'UP';
+                    state.live.clickTrendDelta = 0.35;
+                    state.live.conversionRate = 0.28;
+                    els.actStatusPill.textContent = '第 3 幕 · 刷屏上链接促单';
+                    addDanmaku('上链接');
+                    addDanmaku('怎么买？');
+                    sendCurrentSnapshot('第 3 幕 · 高意向弹幕流入', true);
+                } else if (t === 18) {
+                    addDanmaku('快上链接');
+                    addDanmaku('马上拍两瓶');
+                    sendCurrentSnapshot('第 3 幕 · 高意向提前促单');
+                } else if (t === 25) {
+                    state.danmakuWindow = [];
+                    state.live.currentStage = 'CLOSING_SALE';
+                    state.live.elapsedSeconds = 268;
+                    state.live.plannedSeconds = 300;
+                    state.live.onlineUsers = 1650;
+                    state.live.clickTrendDirection = 'FLAT';
+                    state.live.clickTrendDelta = 0.0;
+                    state.live.conversionRate = 0.14;
+                    els.actStatusPill.textContent = '第 4 幕 · 达 85% 切段收尾';
+                    addDanmaku('还有库存吗？');
+                    sendCurrentSnapshot('第 4 幕 · 进入 85% 切段区', true);
+                } else if (t === 26) {
+                    addDanmaku('怎么使用顺序？');
+                    sendCurrentSnapshot('第 4 幕 · 超 85% 触发切段收尾');
+                } else if (t > 28) {
+                    els.actStatusPill.textContent = '持续直播模拟中';
+                    if (t % 3 === 0) {
+                        const prod = PRODUCTS[state.live.currentProductId] || PRODUCTS['12345'];
+                        const pick = prod.chips[Math.floor(Math.random() * prod.chips.length)];
+                        addDanmaku(pick.text);
+                    }
+                    state.autoDispatchCountdown -= 1;
+                    if (state.autoDispatchCountdown <= 0) {
+                        state.autoDispatchCountdown = 6;
+                        if (els.autoDispatchToggle.checked) {
+                            sendCurrentSnapshot('周期自动上报直播快照', true);
+                        }
+                    }
+                    els.dispatchCountdown.textContent = els.autoDispatchToggle.checked ? `(${state.autoDispatchCountdown}s)` : '';
+                }
+
+                renderLiveStatePanel();
+                renderDanmakuFeed();
+            }
+
+            function setDemoRunning(running) {
+                state.simRunning = running;
+                if (state.simTimer) {
+                    clearInterval(state.simTimer);
+                    state.simTimer = null;
+                }
+                if (running) {
+                    els.toggleDemoText.textContent = '暂停动态演示';
+                    els.toggleDemoBtn.className = 'inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer';
+                    els.toggleDemoIcon.setAttribute('data-lucide', 'pause');
+                    els.simModeBadge.textContent = 'LIVE SIM';
+                    els.simModeBadge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+                    if (window.lucide) {
+                        window.lucide.createIcons({ nodes: [els.toggleDemoBtn] });
+                    }
+                    runDemoTick();
+                    state.simTimer = setInterval(runDemoTick, 1000);
+                } else {
+                    els.toggleDemoText.textContent = '开始动态演示';
+                    els.toggleDemoBtn.className = 'inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer shadow-lg shadow-emerald-500/15';
+                    els.toggleDemoIcon.setAttribute('data-lucide', 'play');
+                    els.simModeBadge.textContent = 'STANDBY';
+                    els.simModeBadge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800';
+                    els.dispatchCountdown.textContent = '';
+                    if (window.lucide) {
+                        window.lucide.createIcons({ nodes: [els.toggleDemoBtn] });
+                    }
+                }
+            }
+
+            function resetSimulator() {
+                setDemoRunning(false);
+                state.simElapsedTicks = 0;
+                state.autoDispatchCountdown = 5;
+                state.danmakuWindow = [];
+                state.live = {
+                    currentStage: 'PRODUCT_PITCH',
+                    elapsedSeconds: 120,
+                    plannedSeconds: 300,
+                    currentProductId: '12345',
+                    onlineUsers: 1200,
+                    clickTrendDirection: 'UP',
+                    clickTrendDelta: 0.18,
+                    conversionRate: 0.12
+                };
+                els.actStatusPill.textContent = '手动操控模式';
+                state.userEditedRawJson = false;
+                renderQuickChips();
+                renderLiveStatePanel();
+                renderDanmakuFeed();
+                state.latestInteraction = null;
+                renderBackendInteraction(null);
+                showToast('模拟直播状态已重置', '点击「开始动态演示」或左侧弹幕芯片重新演练', 'info');
             }
 
             function updateSseStatus(status) {
@@ -639,43 +1352,12 @@
                 }
             }
 
-            function buildSnapshotObject(scenarioKey) {
-                const preset = SCENARIOS[scenarioKey] || SCENARIOS.oilControlSpam;
-                return {
-                    roomId: state.roomId,
-                    eventId: '',
-                    seq: state.nextSeq,
-                    ...preset.payload
-                };
-            }
-
-            function applyScenario(scenarioKey) {
-                state.activeScenario = scenarioKey;
-                const snapshotObj = buildSnapshotObject(scenarioKey);
-                els.snapshotEditor.value = JSON.stringify(snapshotObj, null, 2);
-                document.querySelectorAll('.scenario-btn').forEach((btn) => {
-                    const active = btn.dataset.scenario === scenarioKey;
-                    btn.classList.toggle('border-zinc-500', active);
-                    btn.classList.toggle('bg-zinc-800/80', active);
-                });
-            }
-
-            function syncEditorRoomAndSeq() {
-                els.seqBadge.textContent = String(state.nextSeq);
-                try {
-                    const parsed = JSON.parse(els.snapshotEditor.value);
-                    parsed.roomId = state.roomId;
-                    parsed.seq = state.nextSeq;
-                    els.snapshotEditor.value = JSON.stringify(parsed, null, 2);
-                } catch (_err) {
-                    // Keep user's in-progress manual JSON edits intact
-                }
-            }
-
             function resetRoomPresentation() {
                 state.history = [];
                 state.seenEventIds.clear();
                 state.selectedEventId = null;
+                state.latestInteraction = null;
+                renderBackendInteraction(null);
                 renderHistoryTimeline();
                 renderComplianceInspector(null);
                 els.heroEmptyState.classList.remove('hidden');
@@ -690,51 +1372,67 @@
                 const roomChanged = candidate !== state.roomId;
                 state.roomId = candidate;
                 if (roomChanged) {
+                    if (state.dispatchDebounceTimer) {
+                        clearTimeout(state.dispatchDebounceTimer);
+                        state.dispatchDebounceTimer = null;
+                    }
+                    state.pendingDispatchHint = null;
                     state.nextSeq = allocateNextSeq(state.roomId, 1);
                     resetRoomPresentation();
-                    syncEditorRoomAndSeq();
+                    renderLiveStatePanel();
                 }
 
                 if (state.eventSource) {
                     state.eventSource.close();
                     state.eventSource = null;
                 }
+                if (state.interactionSource) {
+                    state.interactionSource.close();
+                    state.interactionSource = null;
+                }
 
                 updateSseStatus('connecting');
-                const streamUrl = `/api/live/stream/${encodeURIComponent(state.roomId)}`;
-                const es = new EventSource(streamUrl);
+                const encodedRoom = encodeURIComponent(state.roomId);
+                const es = new EventSource(`/api/live/stream/${encodedRoom}`);
                 state.eventSource = es;
 
-                es.onopen = () => {
-                    if (state.eventSource !== es) {
-                        return;
+                const ies = new EventSource(`/api/live/stream/${encodedRoom}/interaction`);
+                state.interactionSource = ies;
+
+                ies.addEventListener('interaction', (event) => {
+                    if (state.interactionSource !== ies) return;
+                    try {
+                        const parsed = JSON.parse(event.data);
+                        if (parsed && parsed.roomId && parsed.roomId !== state.roomId) return;
+                        state.latestInteraction = parsed;
+                        renderBackendInteraction(parsed);
+                    } catch (_err) {
+                        // Ignore malformed interaction frame
                     }
+                });
+
+                es.onopen = () => {
+                    if (state.eventSource !== es) return;
                     updateSseStatus('connected');
                     if (showNotification) {
-                        showToast('SSE 已连接', `房间 ${state.roomId} 实时订阅中`, 'success');
+                        showToast('SSE 已连接', `房间 ${state.roomId} 提词流 & 互动分析流已订阅`, 'success');
                     }
                 };
 
                 es.addEventListener('teleprompter', (event) => {
-                    if (state.eventSource !== es) {
-                        return;
-                    }
+                    if (state.eventSource !== es) return;
                     handleIncomingPrompt(event.data);
                 });
 
                 es.onmessage = (event) => {
-                    if (state.eventSource !== es) {
-                        return;
-                    }
+                    if (state.eventSource !== es) return;
                     if (event.data) {
                         handleIncomingPrompt(event.data);
                     }
                 };
 
                 es.onerror = () => {
-                    if (state.eventSource !== es) {
-                        return;
-                    }
+                    if (state.eventSource !== es) return;
                     if (es.readyState === EventSource.CLOSED) {
                         updateSseStatus('disconnected');
                     } else {
@@ -747,8 +1445,7 @@
                 let prompt;
                 try {
                     prompt = JSON.parse(rawData);
-                } catch (err) {
-                    console.warn('Ignored non-JSON SSE frame:', rawData, err);
+                } catch (_err) {
                     return;
                 }
                 if (!prompt || !prompt.finalScript) {
@@ -762,7 +1459,8 @@
                 }
                 if (typeof prompt.seq === 'number' && Number.isFinite(prompt.seq) && prompt.seq >= state.nextSeq) {
                     state.nextSeq = allocateNextSeq(state.roomId, prompt.seq + 1);
-                    syncEditorRoomAndSeq();
+                    els.seqBadge.textContent = String(state.nextSeq);
+                    syncRawJsonFromState();
                 }
 
                 state.history.unshift(prompt);
@@ -898,8 +1596,7 @@
 
                 els.historyTimeline.querySelectorAll('.history-item').forEach((btn) => {
                     btn.addEventListener('click', () => {
-                        const index = Number(btn.dataset.historyIndex);
-                        const selected = state.history[index];
+                        const selected = state.history[Number(btn.dataset.historyIndex)];
                         if (selected) {
                             state.selectedEventId = selected.eventId;
                             renderHeroPrompt(selected);
@@ -908,62 +1605,6 @@
                         }
                     });
                 });
-            }
-
-            async function sendSnapshot() {
-                let parsed;
-                try {
-                    parsed = JSON.parse(els.snapshotEditor.value);
-                } catch (err) {
-                    showToast('JSON 格式错误', err.message, 'error');
-                    return;
-                }
-
-                if (!parsed.roomId || !String(parsed.roomId).trim()) {
-                    parsed.roomId = state.roomId;
-                }
-                if (parsed.roomId !== state.roomId) {
-                    els.roomIdInput.value = parsed.roomId;
-                    connectSse(false);
-                }
-
-                els.sendSnapshotBtn.disabled = true;
-                try {
-                    const response = await fetch('/api/live/snapshots', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(parsed)
-                    });
-
-                    const text = await response.text();
-                    let body = {};
-                    try {
-                        body = text ? JSON.parse(text) : {};
-                    } catch (_ignored) {
-                        body = { raw: text };
-                    }
-
-                    if (!response.ok) {
-                        showToast(`发送失败 (HTTP ${response.status})`, body.error || text || '请求被拒绝', 'error');
-                        return;
-                    }
-
-                    const sentSeq = Number(parsed.seq) || state.nextSeq;
-                    state.nextSeq = allocateNextSeq(
-                        parsed.roomId,
-                        Math.max(state.nextSeq + 1, sentSeq + 1)
-                    );
-                    syncEditorRoomAndSeq();
-                    showToast(
-                        `快照已受理 (seq #${body.seq ?? sentSeq})`,
-                        `roomId=${body.roomId ?? parsed.roomId} · eventId=${body.eventId ?? '--'}`,
-                        'success'
-                    );
-                } catch (err) {
-                    showToast('网络请求异常', err.message || '无法连接后端服务', 'error');
-                } finally {
-                    els.sendSnapshotBtn.disabled = false;
-                }
             }
 
             function initNodeLatencyCards() {
@@ -1036,9 +1677,7 @@
                         const res = results[2 + idx];
                         const avgEl = document.getElementById(`node-avg-${node.key}`);
                         const cntEl = document.getElementById(`node-count-${node.key}`);
-                        if (!avgEl || !cntEl) {
-                            return;
-                        }
+                        if (!avgEl || !cntEl) return;
                         if (res.status === 'fulfilled') {
                             anySuccess = true;
                             const count = readStatistic(res.value, 'COUNT') ?? 0;
@@ -1068,31 +1707,106 @@
             }
 
             // Event Bindings
-            document.querySelectorAll('.scenario-btn').forEach((btn) => {
+            els.toggleDemoBtn.addEventListener('click', () => setDemoRunning(!state.simRunning));
+            els.resetSimBtn.addEventListener('click', resetSimulator);
+
+            document.querySelectorAll('.speed-btn').forEach((btn) => {
                 btn.addEventListener('click', () => {
-                    const key = btn.dataset.scenario;
-                    applyScenario(key);
-                    showToast('已切换预设场景', SCENARIOS[key].label, 'info');
+                    state.simSpeed = Number(btn.dataset.speed) || 1;
+                    document.querySelectorAll('.speed-btn').forEach((b) => {
+                        const active = Number(b.dataset.speed) === state.simSpeed;
+                        b.className = `speed-btn px-2 h-full rounded-md cursor-pointer transition-colors ${
+                            active ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                        }`;
+                    });
                 });
             });
 
-            els.formatJsonBtn.addEventListener('click', () => {
-                try {
-                    const parsed = JSON.parse(els.snapshotEditor.value);
-                    els.snapshotEditor.value = JSON.stringify(parsed, null, 2);
-                } catch (err) {
-                    showToast('JSON 格式化失败', err.message, 'error');
+            document.querySelectorAll('.stage-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.live.currentStage = btn.dataset.stage;
+                    els.actStatusPill.textContent = '手动切换阶段';
+                    renderLiveStatePanel();
+                });
+            });
+
+            els.elapsedSlider.addEventListener('input', () => {
+                state.live.elapsedSeconds = Number(els.elapsedSlider.value);
+                renderLiveStatePanel();
+            });
+
+            els.skuSelect.addEventListener('change', () => {
+                state.live.currentProductId = els.skuSelect.value;
+                renderQuickChips();
+                renderLiveStatePanel();
+            });
+
+            els.onlineUsersSlider.addEventListener('input', () => {
+                state.live.onlineUsers = Number(els.onlineUsersSlider.value);
+                renderLiveStatePanel();
+            });
+
+            document.querySelectorAll('.trend-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.live.clickTrendDirection = btn.dataset.trend;
+                    if (state.live.clickTrendDirection !== 'FLAT' && state.live.clickTrendDelta <= 0) {
+                        state.live.clickTrendDelta = 0.12;
+                    }
+                    renderLiveStatePanel();
+                });
+            });
+
+            els.clickDeltaSlider.addEventListener('input', () => {
+                state.live.clickTrendDelta = Number(els.clickDeltaSlider.value) / 100;
+                renderLiveStatePanel();
+            });
+
+            els.conversionSlider.addEventListener('input', () => {
+                state.live.conversionRate = Number(els.conversionSlider.value) / 100;
+                renderLiveStatePanel();
+            });
+
+            els.clearDanmakuBtn.addEventListener('click', () => {
+                state.danmakuWindow = [];
+                renderDanmakuFeed();
+                syncRawJsonFromState();
+                if (els.autoDispatchToggle.checked) {
+                    scheduleSnapshotDispatch('已清空弹幕窗口并同步后端', 150);
                 }
             });
 
-            els.sendSnapshotBtn.addEventListener('click', sendSnapshot);
+            els.customDanmakuForm.addEventListener('submit', (event) => {
+                event.preventDefault();
+                const text = els.customDanmakuInput.value.trim();
+                if (!text) return;
+                els.customDanmakuInput.value = '';
+                addDanmaku(text, { dispatchToBackend: true });
+            });
+
+            els.sendSnapshotBtn.addEventListener('click', () => sendCurrentSnapshot());
+
+            els.snapshotEditor.addEventListener('input', () => {
+                state.userEditedRawJson = true;
+            });
+
+            els.syncJsonBtn.addEventListener('click', () => {
+                state.userEditedRawJson = false;
+                syncRawJsonFromState(true);
+            });
+
+            els.sendRawJsonBtn.addEventListener('click', () => {
+                try {
+                    const parsed = JSON.parse(els.snapshotEditor.value);
+                    postSnapshotPayload(parsed, '已发送自定义 JSON 快照');
+                } catch (err) {
+                    showToast('JSON 格式错误', err.message, 'error');
+                }
+            });
 
             els.reconnectBtn.addEventListener('click', () => connectSse(true));
 
             els.roomIdInput.addEventListener('keydown', (event) => {
-                if (event.key === 'Enter') {
-                    connectSse(true);
-                }
+                if (event.key === 'Enter') connectSse(true);
             });
 
             els.roomIdInput.addEventListener('change', () => {
@@ -1101,23 +1815,34 @@
                 }
             });
 
-            els.clearHistoryBtn.addEventListener('click', () => {
-                resetRoomPresentation();
-            });
+            els.clearHistoryBtn.addEventListener('click', resetRoomPresentation);
+
+            // Background 1s window-expiry & remaining-seconds refresher when simulator is paused
+            const windowRefreshTimer = setInterval(() => {
+                if (!state.simRunning && state.danmakuWindow.length > 0) {
+                    const expired = pruneDanmakuWindow();
+                    renderDanmakuFeed();
+                    if (expired) {
+                        syncRawJsonFromState();
+                    }
+                }
+            }, 1000);
 
             window.addEventListener('beforeunload', () => {
-                if (state.eventSource) {
-                    state.eventSource.close();
-                }
-                if (state.metricsTimer) {
-                    clearInterval(state.metricsTimer);
-                }
+                if (state.eventSource) state.eventSource.close();
+                if (state.interactionSource) state.interactionSource.close();
+                if (state.metricsTimer) clearInterval(state.metricsTimer);
+                if (state.simTimer) clearInterval(state.simTimer);
+                if (state.dispatchDebounceTimer) clearTimeout(state.dispatchDebounceTimer);
+                clearInterval(windowRefreshTimer);
             });
 
             // Initialize UI
             initNodeLatencyCards();
-            applyScenario('oilControlSpam');
-            els.seqBadge.textContent = String(state.nextSeq);
+            renderQuickChips();
+            renderLiveStatePanel();
+            renderDanmakuFeed();
+            renderBackendInteraction(null);
             if (window.lucide) {
                 window.lucide.createIcons();
             }
