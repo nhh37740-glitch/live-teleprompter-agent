@@ -87,6 +87,31 @@ class ArchitectureBoundaryTest {
                                     .and(not(resideInAPackage("com.teleprompter.compliance.."))));
 
     @ArchTest
+    static final ArchRule businessPackagesShouldNotDependOnPersistenceOrPipeline =
+            noClasses()
+                    .that()
+                    .resideInAnyPackage(
+                            "com.teleprompter.interaction..",
+                            "com.teleprompter.sellingpoint..",
+                            "com.teleprompter.stage..",
+                            "com.teleprompter.decision..",
+                            "com.teleprompter.promptgen..",
+                            "com.teleprompter.compliance..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "com.teleprompter.persistence..", "com.teleprompter.pipeline..");
+
+    @ArchTest
+    static final ArchRule persistenceShouldNotDependOnPipeline =
+            noClasses()
+                    .that()
+                    .resideInAPackage("com.teleprompter.persistence..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("com.teleprompter.pipeline..");
+
+    @ArchTest
     static final ArchRule businessPackagesShouldBeFreeOfCycles =
             slices().matching("com.teleprompter.(*)..").should().beFreeOfCycles();
 }

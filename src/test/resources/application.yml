@@ -1,0 +1,8 @@
+spring:
+  kafka:
+    listener:
+      auto-startup: false
+
+teleprompter:
+  banned-words:
+    preload-on-startup: false

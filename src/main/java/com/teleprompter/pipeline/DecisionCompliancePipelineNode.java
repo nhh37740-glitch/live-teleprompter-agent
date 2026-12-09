@@ -1,0 +1,208 @@
+package com.teleprompter.pipeline;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.teleprompter.compliance.ComplianceGuard;
+import com.teleprompter.compliance.ComplianceResult;
+import com.teleprompter.compliance.PassedCompliance;
+import com.teleprompter.compliance.ReplacedCompliance;
+import com.teleprompter.decision.AdviceSource;
+import com.teleprompter.decision.DecisionHub;
+import com.teleprompter.decision.DecisionResult;
+import com.teleprompter.decision.LiveAdvice;
+import com.teleprompter.decision.NoActionNeeded;
+import com.teleprompter.decision.SelectedAdvice;
+import com.teleprompter.persistence.PromptHistoryRecord;
+import com.teleprompter.persistence.PromptHistoryRepository;
+import com.teleprompter.promptgen.DraftPrompt;
+import com.teleprompter.promptgen.PromptGenerator;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.stereotype.Component;
+
+@Component
+public class DecisionCompliancePipelineNode {
+
+    private static final Logger log = LoggerFactory.getLogger(DecisionCompliancePipelineNode.class);
+    private static final TypeReference<EventEnvelope<AdviceOutPayload>> ADVICE_ENVELOPE_TYPE =
+            new TypeReference<>() {};
+    private static final Duration JOIN_TTL = Duration.ofSeconds(3);
+    private static final Duration COOLDOWN_TTL = Duration.ofSeconds(30);
+
+    private final StringRedisTemplate redisTemplate;
+    private final DecisionHub decisionHub;
+    private final PromptGenerator promptGenerator;
+    private final ComplianceGuard complianceGuard;
+    private final PromptHistoryRepository promptHistoryRepository;
+    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final EnvelopeJsonCodec codec;
+
+    public DecisionCompliancePipelineNode(
+            StringRedisTemplate redisTemplate,
+            DecisionHub decisionHub,
+            PromptGenerator promptGenerator,
+            ComplianceGuard complianceGuard,
+            PromptHistoryRepository promptHistoryRepository,
+            KafkaTemplate<String, String> kafkaTemplate,
+            EnvelopeJsonCodec codec) {
+        this.redisTemplate = Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
+        this.decisionHub = Objects.requireNonNull(decisionHub, "decisionHub must not be null");
+        this.promptGenerator =
+                Objects.requireNonNull(promptGenerator, "promptGenerator must not be null");
+        this.complianceGuard =
+                Objects.requireNonNull(complianceGuard, "complianceGuard must not be null");
+        this.promptHistoryRepository =
+                Objects.requireNonNull(
+                        promptHistoryRepository, "promptHistoryRepository must not be null");
+        this.kafkaTemplate = Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.codec = Objects.requireNonNull(codec, "codec must not be null");
+    }
+
+    @KafkaListener(topics = KafkaTopics.LIVE_ADVICE_OUT, groupId = "decision-group")
+    public void onAdvice(String message) {
+        EventEnvelope<AdviceOutPayload> envelope = codec.readEnvelope(message, ADVICE_ENVELOPE_TYPE);
+        LiveEventId eventId = envelope.eventId();
+        AdviceOutPayload incoming = envelope.payload();
+
+        Long latestSeq = readLatestSeq(eventId.roomId());
+        if (latestSeq != null && eventId.seq() < latestSeq) {
+            log.debug(
+                    "Discarding stale advice for roomId={}, eventId={}, seq={}, latestSeq={}",
+                    eventId.roomId(),
+                    eventId.eventId(),
+                    eventId.seq(),
+                    latestSeq);
+            return;
+        }
+
+        String joinKey = RedisKeys.join(eventId.eventId());
+        redisTemplate
+                .opsForHash()
+                .put(joinKey, incoming.source().name(), codec.writeValue(incoming));
+        redisTemplate.expire(joinKey, JOIN_TTL);
+
+        Map<Object, Object> joined = redisTemplate.opsForHash().entries(joinKey);
+        if (!joined.containsKey(AdviceSource.SELLING_POINT.name())
+                || !joined.containsKey(AdviceSource.STAGE_ENGINE.name())) {
+            return;
+        }
+        redisTemplate.delete(joinKey);
+
+        List<LiveAdvice> proposals = extractProposals(joined);
+        DecisionResult decision = decisionHub.decide(proposals);
+        SelectedAdvice selected;
+        switch (decision) {
+            case NoActionNeeded(String reason) -> {
+                log.debug(
+                        "No action needed for roomId={}, eventId={}: {}",
+                        eventId.roomId(),
+                        eventId.eventId(),
+                        reason);
+                return;
+            }
+            case SelectedAdvice chosen -> selected = chosen;
+        }
+
+        String cooldownKey = RedisKeys.cooldown(eventId.roomId(), selected.winner().topic());
+        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(cooldownKey, "1", COOLDOWN_TTL);
+        if (!Boolean.TRUE.equals(acquired)) {
+            log.debug(
+                    "Topic in cooldown for roomId={}, topic={}",
+                    eventId.roomId(),
+                    selected.winner().topic());
+            return;
+        }
+
+        DraftPrompt draft = promptGenerator.generate(selected);
+        ComplianceResult compliance = complianceGuard.check(draft.suggestedScript());
+        String finalScript;
+        String complianceStatus;
+        List<String> hitBannedWords;
+        switch (compliance) {
+            case PassedCompliance(String cleanText) -> {
+                finalScript = cleanText;
+                complianceStatus = "PASSED";
+                hitBannedWords = List.of();
+            }
+            case ReplacedCompliance(String cleanText, List<String> words) -> {
+                finalScript = cleanText;
+                complianceStatus = "REPLACED";
+                hitBannedWords = words;
+            }
+        }
+
+        updateLatestSeq(eventId.roomId(), eventId.seq());
+
+        PromptHistoryRecord historyRecord =
+                new PromptHistoryRecord(
+                        eventId.roomId(),
+                        eventId.eventId(),
+                        eventId.seq(),
+                        draft.priority(),
+                        finalScript,
+                        draft.actionAdvice(),
+                        draft.triggerReason(),
+                        complianceStatus,
+                        hitBannedWords);
+        promptHistoryRepository.save(historyRecord);
+
+        PromptOutPayload outPayload =
+                new PromptOutPayload(
+                        eventId.roomId(),
+                        eventId.eventId(),
+                        eventId.seq(),
+                        draft.priority(),
+                        finalScript,
+                        draft.actionAdvice(),
+                        draft.triggerReason(),
+                        complianceStatus,
+                        hitBannedWords,
+                        Instant.now());
+        EventEnvelope<PromptOutPayload> outEnvelope = new EventEnvelope<>(eventId, outPayload);
+        kafkaTemplate.send(
+                KafkaTopics.LIVE_PROMPT_OUT, eventId.roomId(), codec.writeValue(outEnvelope));
+    }
+
+    private List<LiveAdvice> extractProposals(Map<Object, Object> joined) {
+        List<LiveAdvice> proposals = new ArrayList<>(2);
+        for (AdviceSource source :
+                List.of(AdviceSource.SELLING_POINT, AdviceSource.STAGE_ENGINE)) {
+            Object raw = joined.get(source.name());
+            if (raw instanceof String json) {
+                AdviceOutPayload adviceOut = codec.readValue(json, AdviceOutPayload.class);
+                if (adviceOut.hasAdvice() && adviceOut.advice() != null) {
+                    proposals.add(adviceOut.advice());
+                }
+            }
+        }
+        return proposals;
+    }
+
+    private Long readLatestSeq(String roomId) {
+        String raw = redisTemplate.opsForValue().get(RedisKeys.latestSeq(roomId));
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(raw);
+        } catch (NumberFormatException ex) {
+            log.warn("Ignoring invalid latest_seq value '{}' for roomId={}", raw, roomId);
+            return null;
+        }
+    }
+
+    private void updateLatestSeq(String roomId, long seq) {
+        Long current = readLatestSeq(roomId);
+        if (current == null || seq > current) {
+            redisTemplate.opsForValue().set(RedisKeys.latestSeq(roomId), String.valueOf(seq));
+        }
+    }
+}
