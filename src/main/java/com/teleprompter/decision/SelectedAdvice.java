@@ -3,10 +3,8 @@ package com.teleprompter.decision;
 import java.util.List;
 import java.util.Objects;
 
-public record SelectedAdvice(
-        LiveAdvice winner,
-        List<LiveAdvice> dropped,
-        String arbitrationReason) implements DecisionResult {
+public record SelectedAdvice(LiveAdvice winner, List<LiveAdvice> dropped, String arbitrationReason)
+        implements DecisionResult {
 
     public SelectedAdvice {
         Objects.requireNonNull(winner, "winner must not be null");

@@ -4,8 +4,7 @@ import java.util.Objects;
 
 public sealed interface ClickTrend permits ClickTrend.Flat, ClickTrend.Changed {
 
-    record Flat() implements ClickTrend {
-    }
+    record Flat() implements ClickTrend {}
 
     record Changed(Direction direction, Rate delta) implements ClickTrend {
 

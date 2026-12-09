@@ -14,8 +14,7 @@ public record InteractionInput(
         Objects.requireNonNull(onlineUsers, "onlineUsers must not be null");
         Objects.requireNonNull(clickTrend, "clickTrend must not be null");
         Objects.requireNonNull(conversionRate, "conversionRate must not be null");
-        messages = messages.stream()
-                .filter(message -> message != null && !message.isBlank())
-                .toList();
+        messages =
+                messages.stream().filter(message -> message != null && !message.isBlank()).toList();
     }
 }

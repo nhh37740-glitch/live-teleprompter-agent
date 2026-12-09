@@ -24,12 +24,8 @@ public record Product(
         if (spec.isBlank()) {
             throw new IllegalArgumentException("spec must not be blank");
         }
-        ingredients = ingredients.stream()
-                .filter(item -> item != null && !item.isBlank())
-                .toList();
-        benefits = benefits.stream()
-                .filter(item -> item != null && !item.isBlank())
-                .toList();
+        ingredients = ingredients.stream().filter(item -> item != null && !item.isBlank()).toList();
+        benefits = benefits.stream().filter(item -> item != null && !item.isBlank()).toList();
         if (benefits.isEmpty()) {
             throw new IllegalArgumentException("benefits must not be empty");
         }
