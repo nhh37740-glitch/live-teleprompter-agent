@@ -126,14 +126,22 @@
                     class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-500 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer shadow-lg shadow-emerald-500/15"
                 >
                     <i id="toggleDemoIcon" data-lucide="play" class="w-3.5 h-3.5"></i>
-                    <span id="toggleDemoText">开始动态演示</span>
+                    <span id="toggleDemoText">开始 3 分钟模拟</span>
                 </button>
+
+                <!-- Overall 3-Minute Live Clock -->
+                <div class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-zinc-900/90 border border-zinc-800 text-[11px] font-mono text-zinc-200 tabular-nums">
+                    <i data-lucide="timer" class="w-3.5 h-3.5 text-emerald-400"></i>
+                    <span id="totalClockText">00:00</span>
+                    <span class="text-zinc-600">/</span>
+                    <span class="text-zinc-500">03:00</span>
+                </div>
 
                 <!-- Speed Selector -->
                 <div class="inline-flex items-center h-9 p-0.5 rounded-lg bg-zinc-900/90 border border-zinc-800 text-[11px] font-mono">
                     <button type="button" data-speed="1" class="speed-btn px-2 h-full rounded-md bg-zinc-800 text-zinc-100 cursor-pointer transition-colors">1x</button>
+                    <button type="button" data-speed="3" class="speed-btn px-2 h-full rounded-md text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors">3x</button>
                     <button type="button" data-speed="5" class="speed-btn px-2 h-full rounded-md text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors">5x</button>
-                    <button type="button" data-speed="10" class="speed-btn px-2 h-full rounded-md text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors">10x</button>
                 </div>
 
                 <!-- Reset Live State -->
@@ -211,19 +219,19 @@
                     <div class="grid grid-cols-4 gap-1.5" id="stageStepper">
                         <button type="button" data-stage="WARM_UP" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
                             <div>开场预热</div>
-                            <div class="text-[9px] font-mono opacity-60">WARM_UP</div>
+                            <div class="text-[9px] font-mono opacity-60">0:00-0:30</div>
                         </button>
                         <button type="button" data-stage="PRODUCT_PITCH" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
                             <div>产品讲解</div>
-                            <div class="text-[9px] font-mono opacity-60">PITCH</div>
+                            <div class="text-[9px] font-mono opacity-60">0:30-1:40</div>
                         </button>
                         <button type="button" data-stage="CLOSING_SALE" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
                             <div>福利促单</div>
-                            <div class="text-[9px] font-mono opacity-60">CLOSING</div>
+                            <div class="text-[9px] font-mono opacity-60">1:40-2:30</div>
                         </button>
                         <button type="button" data-stage="WRAP_UP" class="stage-btn py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer text-center">
                             <div>收尾答疑</div>
-                            <div class="text-[9px] font-mono opacity-60">WRAP_UP</div>
+                            <div class="text-[9px] font-mono opacity-60">2:30-3:00</div>
                         </button>
                     </div>
                 </div>
@@ -592,6 +600,39 @@
 
             const WINDOW_MS = 30000;
             const SPAM_THRESHOLD = 3;
+            const TOTAL_LIVE_SECONDS = 180;
+
+            const STAGE_SCHEDULE = [
+                { stage: 'WARM_UP', label: '开场预热', startSec: 0, endSec: 30, plannedSeconds: 30 },
+                { stage: 'PRODUCT_PITCH', label: '产品讲解', startSec: 30, endSec: 100, plannedSeconds: 70 },
+                { stage: 'CLOSING_SALE', label: '福利促单', startSec: 100, endSec: 150, plannedSeconds: 50 },
+                { stage: 'WRAP_UP', label: '收尾答疑', startSec: 150, endSec: 180, plannedSeconds: 30 }
+            ];
+
+            // 3-minute (180s) simulated live audience & traffic timeline
+            const LIVE_TIMELINE_EVENTS = [
+                { atSec: 2, note: '开场进人', messages: ['主播晚上好！'], onlineUsers: 520, trend: 'UP', delta: 0.08, conv: 0.03, dispatch: true },
+                { atSec: 10, note: '预热互动', messages: ['今天讲什么好物呀？', '先点个关注'], onlineUsers: 680, trend: 'UP', delta: 0.10, conv: 0.04, dispatch: true },
+                { atSec: 20, note: '预热升温', messages: ['主播今天衣服真好看', '准备看精华液'], onlineUsers: 820, trend: 'UP', delta: 0.12, conv: 0.05, dispatch: true },
+                { atSec: 26, note: '预热临近 85%', messages: ['快开始讲产品吧'], onlineUsers: 960, trend: 'UP', delta: 0.14, conv: 0.06, dispatch: true },
+
+                { atSec: 32, note: '进入产品讲解', clearWindow: true, messages: ['油皮能用吗？'], onlineUsers: 1180, trend: 'UP', delta: 0.16, conv: 0.10, dispatch: true },
+                { atSec: 38, note: '油皮提问升温', messages: ['油皮能用吗？'], onlineUsers: 1260, trend: 'UP', delta: 0.18, conv: 0.11, dispatch: true },
+                { atSec: 44, note: '油皮高频刷屏', messages: ['油皮能用吗？', '夏天会油腻吗？'], onlineUsers: 1380, trend: 'UP', delta: 0.19, conv: 0.12, dispatch: true },
+
+                { atSec: 58, note: '出现价格吐槽', clearWindow: true, messages: ['价格太贵了'], onlineUsers: 980, trend: 'DOWN', delta: 0.12, conv: 0.06, dispatch: true },
+                { atSec: 65, note: '价格异议集中', messages: ['199有点贵', '太贵了不划算'], onlineUsers: 860, trend: 'DOWN', delta: 0.15, conv: 0.05, dispatch: true },
+
+                { atSec: 80, note: '催上链接升温', clearWindow: true, messages: ['上链接', '怎么买？'], onlineUsers: 1850, trend: 'UP', delta: 0.28, conv: 0.22, dispatch: true },
+                { atSec: 88, note: '高意向刷屏促单', messages: ['快上链接', '马上拍两瓶'], onlineUsers: 2200, trend: 'UP', delta: 0.35, conv: 0.28, dispatch: true },
+
+                { atSec: 104, note: '福利促单开抢', clearWindow: true, messages: ['已拍两瓶！', '快上链接！'], onlineUsers: 2100, trend: 'UP', delta: 0.24, conv: 0.26, dispatch: true },
+                { atSec: 122, note: '促单热卖中', messages: ['还有库存吗？', '什么时候发货？'], onlineUsers: 1920, trend: 'UP', delta: 0.15, conv: 0.21, dispatch: true },
+                { atSec: 144, note: '促单达 85% 切段线', messages: ['抢到了好开心'], onlineUsers: 1580, trend: 'FLAT', delta: 0.0, conv: 0.14, dispatch: true },
+
+                { atSec: 154, note: '进入收尾答疑', clearWindow: true, messages: ['早晚都可以用吗？', '敏感肌能用吗？'], onlineUsers: 1020, trend: 'FLAT', delta: 0.0, conv: 0.09, dispatch: true },
+                { atSec: 170, note: '本场即将结束', messages: ['明天还播吗？', '主播辛苦啦'], onlineUsers: 760, trend: 'DOWN', delta: 0.08, conv: 0.05, dispatch: true }
+            ];
 
             const NODES = [
                 { key: 'interaction', label: 'interaction' },
@@ -665,29 +706,29 @@
                 metricsTimer: null,
                 pollingMetrics: false,
 
-                // Dynamic live broadcast state
+                // Dynamic live broadcast state (starts at 00:00 WARM_UP for 3-min simulation)
                 live: {
-                    currentStage: 'PRODUCT_PITCH',
-                    elapsedSeconds: 120,
-                    plannedSeconds: 300,
+                    currentStage: 'WARM_UP',
+                    elapsedSeconds: 0,
+                    plannedSeconds: 30,
                     currentProductId: '12345',
-                    onlineUsers: 1200,
+                    onlineUsers: 520,
                     clickTrendDirection: 'UP',
-                    clickTrendDelta: 0.18,
-                    conversionRate: 0.12
+                    clickTrendDelta: 0.08,
+                    conversionRate: 0.03
                 },
                 danmakuWindow: [],
                 danmakuSeq: 0,
 
-                // Dynamic simulator engine
+                // 3-minute live simulator engine
                 simRunning: false,
                 simSpeed: 1,
-                simElapsedTicks: 0,
+                simTotalSec: 0,
+                lastEventSec: -1,
                 simTimer: null,
                 sending: false,
                 pendingDispatchHint: null,
                 dispatchDebounceTimer: null,
-                autoDispatchCountdown: 5,
                 userEditedRawJson: false
             };
 
@@ -696,6 +737,7 @@
                 toggleDemoBtn: document.getElementById('toggleDemoBtn'),
                 toggleDemoIcon: document.getElementById('toggleDemoIcon'),
                 toggleDemoText: document.getElementById('toggleDemoText'),
+                totalClockText: document.getElementById('totalClockText'),
                 resetSimBtn: document.getElementById('resetSimBtn'),
                 roomIdInput: document.getElementById('roomIdInput'),
                 ssePing: document.getElementById('ssePing'),
@@ -910,7 +952,7 @@
 
                 const data = streamEvent.interaction;
                 const signalType = String(data.questionSignalType || 'NONE').toUpperCase();
-                els.signalSummaryText.textContent = `seq #${streamEvent.seq} · ${formatClock(streamEvent.analyzedAt)}`;
+                els.signalSummaryText.textContent = `${data.currentStage} (${data.elapsedSeconds}s/${data.plannedSeconds}s) · ${formatClock(streamEvent.analyzedAt)}`;
 
                 // Render authoritative backend signal pills
                 const pills = [];
@@ -1180,102 +1222,84 @@
                 return postSnapshotPayload(buildCurrentSnapshotPayload(), toastHint, silent);
             }
 
-            // 4-Act Automatic Dynamic Live Demo Script
+            function formatMmSs(totalSeconds) {
+                const clamped = Math.max(0, Math.floor(totalSeconds));
+                const mins = String(Math.floor(clamped / 60)).padStart(2, '0');
+                const secs = String(clamped % 60).padStart(2, '0');
+                return `${mins}:${secs}`;
+            }
+
+            function resolveScheduleForSecond(totalSec) {
+                for (const seg of STAGE_SCHEDULE) {
+                    if (totalSec < seg.endSec) {
+                        return seg;
+                    }
+                }
+                return STAGE_SCHEDULE[STAGE_SCHEDULE.length - 1];
+            }
+
+            // 3-Minute (180s) Live Broadcast Environment Simulator
             function runDemoTick() {
-                state.simElapsedTicks += 1;
-                const t = state.simElapsedTicks;
-
-                // Advance live clock by chosen speed
-                state.live.elapsedSeconds = Math.min(state.live.plannedSeconds + 30, state.live.elapsedSeconds + state.simSpeed);
-
-                // Realistic subtle online-user fluctuation
-                const jitter = Math.floor(Math.random() * 25) - 12;
-                state.live.onlineUsers = Math.max(150, Math.min(4000, state.live.onlineUsers + jitter));
-
-                // Scripted 4-Act progression (real backend InteractionAnalyzer aggregates each step!)
-                if (t === 1) {
-                    state.live.currentStage = 'PRODUCT_PITCH';
-                    state.live.currentProductId = '12345';
-                    state.live.elapsedSeconds = 110;
-                    state.live.plannedSeconds = 300;
-                    state.live.onlineUsers = 1220;
-                    state.live.clickTrendDirection = 'UP';
-                    state.live.clickTrendDelta = 0.16;
-                    state.live.conversionRate = 0.12;
-                    state.danmakuWindow = [];
-                    renderQuickChips();
-                    els.actStatusPill.textContent = '第 1 幕 · 油皮高频刷屏';
-                    addDanmaku('油皮能用吗？');
-                    sendCurrentSnapshot('第 1 幕 · 弹幕流入 (1/3)', true);
-                } else if (t === 2) {
-                    addDanmaku('油皮能用吗？');
-                    sendCurrentSnapshot('第 1 幕 · 弹幕流入 (2/3)', true);
-                } else if (t === 3) {
-                    addDanmaku('油皮能用吗？');
-                    sendCurrentSnapshot('第 1 幕 · 触发油皮刷屏卖点');
-                } else if (t === 9) {
-                    state.danmakuWindow = [];
-                    state.live.onlineUsers = 860;
-                    state.live.clickTrendDirection = 'DOWN';
-                    state.live.clickTrendDelta = 0.12;
-                    state.live.conversionRate = 0.05;
-                    els.actStatusPill.textContent = '第 2 幕 · 价格异议吐槽';
-                    addDanmaku('价格太贵了');
-                    sendCurrentSnapshot('第 2 幕 · 价格异议流入', true);
-                } else if (t === 10) {
-                    addDanmaku('199有点贵');
-                    sendCurrentSnapshot('第 2 幕 · 价格异议升温', true);
-                } else if (t === 11) {
-                    addDanmaku('太贵了不划算');
-                    sendCurrentSnapshot('第 2 幕 · 触发价格性价比回应');
-                } else if (t === 17) {
-                    state.danmakuWindow = [];
-                    state.live.onlineUsers = 2150;
-                    state.live.clickTrendDirection = 'UP';
-                    state.live.clickTrendDelta = 0.35;
-                    state.live.conversionRate = 0.28;
-                    els.actStatusPill.textContent = '第 3 幕 · 刷屏上链接促单';
-                    addDanmaku('上链接');
-                    addDanmaku('怎么买？');
-                    sendCurrentSnapshot('第 3 幕 · 高意向弹幕流入', true);
-                } else if (t === 18) {
-                    addDanmaku('快上链接');
-                    addDanmaku('马上拍两瓶');
-                    sendCurrentSnapshot('第 3 幕 · 高意向提前促单');
-                } else if (t === 25) {
-                    state.danmakuWindow = [];
-                    state.live.currentStage = 'CLOSING_SALE';
-                    state.live.elapsedSeconds = 268;
-                    state.live.plannedSeconds = 300;
-                    state.live.onlineUsers = 1650;
-                    state.live.clickTrendDirection = 'FLAT';
-                    state.live.clickTrendDelta = 0.0;
-                    state.live.conversionRate = 0.14;
-                    els.actStatusPill.textContent = '第 4 幕 · 达 85% 切段收尾';
-                    addDanmaku('还有库存吗？');
-                    sendCurrentSnapshot('第 4 幕 · 进入 85% 切段区', true);
-                } else if (t === 26) {
-                    addDanmaku('怎么使用顺序？');
-                    sendCurrentSnapshot('第 4 幕 · 超 85% 触发切段收尾');
-                } else if (t > 28) {
-                    els.actStatusPill.textContent = '持续直播模拟中';
-                    if (t % 3 === 0) {
-                        const prod = PRODUCTS[state.live.currentProductId] || PRODUCTS['12345'];
-                        const pick = prod.chips[Math.floor(Math.random() * prod.chips.length)];
-                        addDanmaku(pick.text);
-                    }
-                    state.autoDispatchCountdown -= 1;
-                    if (state.autoDispatchCountdown <= 0) {
-                        state.autoDispatchCountdown = 6;
-                        if (els.autoDispatchToggle.checked) {
-                            sendCurrentSnapshot('周期自动上报直播快照', true);
-                        }
-                    }
-                    els.dispatchCountdown.textContent = els.autoDispatchToggle.checked ? `(${state.autoDispatchCountdown}s)` : '';
+                if (state.simTotalSec >= TOTAL_LIVE_SECONDS) {
+                    setDemoRunning(false);
+                    els.actStatusPill.textContent = '3 分钟模拟直播已完成';
+                    showToast('本场 3 分钟直播模拟已完成', '可点击「重置」或「开始 3 分钟模拟」再次演练', 'info');
+                    return;
                 }
 
+                const prevSec = state.lastEventSec;
+                state.simTotalSec = Math.min(TOTAL_LIVE_SECONDS, state.simTotalSec + state.simSpeed);
+                const nowSec = state.simTotalSec;
+                const seg = resolveScheduleForSecond(nowSec);
+
+                // Frontend broadcast room advances naturally along the 3-minute schedule;
+                // backend observes live currentStage & elapsedSeconds via snapshots.
+                state.live.currentStage = seg.stage;
+                state.live.plannedSeconds = seg.plannedSeconds;
+                state.live.elapsedSeconds = Math.min(seg.plannedSeconds, Math.max(0, nowSec - seg.startSec));
+
+                // Subtle realistic viewer jitter
+                const jitter = Math.floor(Math.random() * 21) - 10;
+                state.live.onlineUsers = Math.max(150, Math.min(4000, state.live.onlineUsers + jitter));
+
+                let shouldDispatch = false;
+                let dispatchNote = '';
+                for (const ev of LIVE_TIMELINE_EVENTS) {
+                    if (ev.atSec > prevSec && ev.atSec <= nowSec) {
+                        if (ev.clearWindow) {
+                            state.danmakuWindow = [];
+                        }
+                        if (typeof ev.onlineUsers === 'number') state.live.onlineUsers = ev.onlineUsers;
+                        if (ev.trend) state.live.clickTrendDirection = ev.trend;
+                        if (typeof ev.delta === 'number') state.live.clickTrendDelta = ev.delta;
+                        if (typeof ev.conv === 'number') state.live.conversionRate = ev.conv;
+                        if (Array.isArray(ev.messages)) {
+                            for (const m of ev.messages) {
+                                addDanmaku(m);
+                            }
+                        }
+                        els.actStatusPill.textContent = `${seg.label} · ${ev.note}`;
+                        if (ev.dispatch) {
+                            shouldDispatch = true;
+                            dispatchNote = `${seg.label} · ${ev.note}`;
+                        }
+                    }
+                }
+                state.lastEventSec = nowSec;
+
+                els.totalClockText.textContent = formatMmSs(nowSec);
                 renderLiveStatePanel();
                 renderDanmakuFeed();
+
+                if (shouldDispatch && els.autoDispatchToggle.checked) {
+                    sendCurrentSnapshot(dispatchNote, true);
+                }
+
+                if (nowSec >= TOTAL_LIVE_SECONDS) {
+                    setDemoRunning(false);
+                    els.actStatusPill.textContent = '3 分钟模拟直播已完成';
+                    showToast('本场 3 分钟直播模拟已完成', '可点击「重置」或「开始 3 分钟模拟」重新演练', 'info');
+                }
             }
 
             function setDemoRunning(running) {
@@ -1285,18 +1309,25 @@
                     state.simTimer = null;
                 }
                 if (running) {
-                    els.toggleDemoText.textContent = '暂停动态演示';
+                    if (state.simTotalSec >= TOTAL_LIVE_SECONDS) {
+                        state.simTotalSec = 0;
+                        state.lastEventSec = -1;
+                        state.danmakuWindow = [];
+                    }
+                    els.toggleDemoText.textContent = '暂停直播模拟';
                     els.toggleDemoBtn.className = 'inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer';
                     els.toggleDemoIcon.setAttribute('data-lucide', 'pause');
-                    els.simModeBadge.textContent = 'LIVE SIM';
+                    els.simModeBadge.textContent = 'LIVE 3M';
                     els.simModeBadge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
                     if (window.lucide) {
                         window.lucide.createIcons({ nodes: [els.toggleDemoBtn] });
                     }
                     runDemoTick();
-                    state.simTimer = setInterval(runDemoTick, 1000);
+                    if (state.simRunning) {
+                        state.simTimer = setInterval(runDemoTick, 1000);
+                    }
                 } else {
-                    els.toggleDemoText.textContent = '开始动态演示';
+                    els.toggleDemoText.textContent = state.simTotalSec > 0 && state.simTotalSec < TOTAL_LIVE_SECONDS ? '继续直播模拟' : '开始 3 分钟模拟';
                     els.toggleDemoBtn.className = 'inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer shadow-lg shadow-emerald-500/15';
                     els.toggleDemoIcon.setAttribute('data-lucide', 'play');
                     els.simModeBadge.textContent = 'STANDBY';
@@ -1310,27 +1341,29 @@
 
             function resetSimulator() {
                 setDemoRunning(false);
-                state.simElapsedTicks = 0;
-                state.autoDispatchCountdown = 5;
+                state.simTotalSec = 0;
+                state.lastEventSec = -1;
                 state.danmakuWindow = [];
                 state.live = {
-                    currentStage: 'PRODUCT_PITCH',
-                    elapsedSeconds: 120,
-                    plannedSeconds: 300,
+                    currentStage: 'WARM_UP',
+                    elapsedSeconds: 0,
+                    plannedSeconds: 30,
                     currentProductId: '12345',
-                    onlineUsers: 1200,
+                    onlineUsers: 520,
                     clickTrendDirection: 'UP',
-                    clickTrendDelta: 0.18,
-                    conversionRate: 0.12
+                    clickTrendDelta: 0.08,
+                    conversionRate: 0.03
                 };
-                els.actStatusPill.textContent = '手动操控模式';
+                els.totalClockText.textContent = '00:00';
+                els.toggleDemoText.textContent = '开始 3 分钟模拟';
+                els.actStatusPill.textContent = '就绪 · 3 分钟直播排期';
                 state.userEditedRawJson = false;
                 renderQuickChips();
                 renderLiveStatePanel();
                 renderDanmakuFeed();
                 state.latestInteraction = null;
                 renderBackendInteraction(null);
-                showToast('模拟直播状态已重置', '点击「开始动态演示」或左侧弹幕芯片重新演练', 'info');
+                showToast('模拟直播已重置回 00:00', '点击「开始 3 分钟模拟」或手动点选阶段/弹幕芯片', 'info');
             }
 
             function updateSseStatus(status) {
@@ -1724,9 +1757,18 @@
 
             document.querySelectorAll('.stage-btn').forEach((btn) => {
                 btn.addEventListener('click', () => {
-                    state.live.currentStage = btn.dataset.stage;
-                    els.actStatusPill.textContent = '手动切换阶段';
+                    const seg = STAGE_SCHEDULE.find((s) => s.stage === btn.dataset.stage) || STAGE_SCHEDULE[0];
+                    state.live.currentStage = seg.stage;
+                    state.live.plannedSeconds = seg.plannedSeconds;
+                    state.live.elapsedSeconds = 0;
+                    state.simTotalSec = seg.startSec;
+                    state.lastEventSec = seg.startSec - 1;
+                    els.totalClockText.textContent = formatMmSs(seg.startSec);
+                    els.actStatusPill.textContent = `手动切至 ${seg.label}`;
                     renderLiveStatePanel();
+                    if (els.autoDispatchToggle.checked) {
+                        scheduleSnapshotDispatch(`已切至 ${seg.label}`, 150);
+                    }
                 });
             });
 
