@@ -3,7 +3,6 @@ package com.teleprompter.compliance;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -43,15 +42,9 @@ public class DictionaryComplianceGuard implements ComplianceGuard {
                                                 (Map.Entry<String, String> e) ->
                                                         e.getKey().length())
                                         .reversed())
-                        .map(
-                                e ->
-                                        new WordEntry(
-                                                e.getKey(),
-                                                e.getKey().toLowerCase(Locale.ROOT),
-                                                e.getValue()))
+                        .map(e -> new WordEntry(e.getKey(), e.getValue()))
                         .toList();
 
-        String lowerText = text.toLowerCase(Locale.ROOT);
         StringBuilder sanitized = new StringBuilder(text.length());
         Set<String> hitWords = new LinkedHashSet<>();
 
@@ -59,7 +52,8 @@ public class DictionaryComplianceGuard implements ComplianceGuard {
         while (index < text.length()) {
             WordEntry matched = null;
             for (WordEntry entry : sortedEntries) {
-                if (lowerText.startsWith(entry.lowerWord(), index)) {
+                String word = entry.originalWord();
+                if (text.regionMatches(true, index, word, 0, word.length())) {
                     matched = entry;
                     break;
                 }
@@ -80,5 +74,5 @@ public class DictionaryComplianceGuard implements ComplianceGuard {
         return new ReplacedCompliance(sanitized.toString(), List.copyOf(hitWords));
     }
 
-    private record WordEntry(String originalWord, String lowerWord, String replacement) {}
+    private record WordEntry(String originalWord, String replacement) {}
 }

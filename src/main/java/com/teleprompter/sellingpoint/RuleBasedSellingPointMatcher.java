@@ -60,8 +60,10 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
                 String feature = buildFeatureSummary(product);
                 String topic = product.name() + "-" + matchedBenefit;
                 String triggerReason =
-                        (candidate.spam() ? "弹幕高频刷屏提问：" : "弹幕关注商品卖点提问：")
-                                + candidate.question().text();
+                        truncate(
+                                (candidate.spam() ? "弹幕高频刷屏提问：" : "弹幕关注商品卖点提问：")
+                                        + candidate.question().text(),
+                                200);
                 return new MatchedSellingPoint(
                         new SellingPoint(
                                 topic,
@@ -88,7 +90,7 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
                                 product.name() + "-性价比回应",
                                 feature,
                                 "高性价比",
-                                "观众反馈价格偏高：" + negative,
+                                truncate("观众反馈价格偏高：" + negative, 200),
                                 new MatchScore(properties.getNegativePriceScore())));
             }
         }
@@ -179,6 +181,13 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
             }
         }
         return false;
+    }
+
+    private static String truncate(String text, int maxLength) {
+        if (text.length() <= maxLength) {
+            return text;
+        }
+        return text.substring(0, maxLength);
     }
 
     private record CandidateQuestion(HotQuestion question, boolean spam) {}
