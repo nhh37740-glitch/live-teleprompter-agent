@@ -69,6 +69,7 @@ final class SseTestClient implements AutoCloseable {
         if (future != null) {
             future.cancel(true);
         }
+        httpClient.shutdownNow();
     }
 
     private void readStream(HttpResponse<InputStream> response) {

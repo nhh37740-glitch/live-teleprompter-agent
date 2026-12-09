@@ -6,6 +6,10 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
   verify:
     name: verify
@@ -13,6 +17,41 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Check PR Issue reference for code changes
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          REPO: ${{ github.repository }}
+        run: |
+          CHANGED_FILES=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename')
+          echo "Changed files:"
+          echo "${CHANGED_FILES}"
+
+          NEEDS_ISSUE=false
+          while IFS= read -r file; do
+            if [[ -z "${file}" ]]; then
+              continue
+            fi
+            if [[ "${file}" =~ ^(src/|pom\.xml$|docker-compose\.yml$|\.github/) ]]; then
+              NEEDS_ISSUE=true
+              break
+            fi
+          done <<< "${CHANGED_FILES}"
+
+          if [[ "${NEEDS_ISSUE}" == "false" ]]; then
+            echo "Only documentation/non-protected files changed; skipping Issue reference check."
+            exit 0
+          fi
+
+          if echo "${PR_BODY}" | grep -Eq '(Closes|Refs)[[:space:]]+#[0-9]+'; then
+            echo "Found valid Issue reference in PR description."
+          else
+            echo "::error::PR modifies src/, pom.xml, docker-compose.yml, or .github/ and must include 'Closes #<num>' or 'Refs #<num>' in the PR description."
+            exit 1
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
