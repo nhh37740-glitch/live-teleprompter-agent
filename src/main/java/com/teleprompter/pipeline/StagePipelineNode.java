@@ -31,7 +31,8 @@ public class StagePipelineNode {
             KafkaTemplate<String, String> kafkaTemplate,
             EnvelopeJsonCodec codec) {
         this.stageEngine = Objects.requireNonNull(stageEngine, "stageEngine must not be null");
-        this.kafkaTemplate = Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.kafkaTemplate =
+                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 

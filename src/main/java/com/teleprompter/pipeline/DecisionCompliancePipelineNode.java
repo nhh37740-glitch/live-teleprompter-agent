@@ -53,7 +53,8 @@ public class DecisionCompliancePipelineNode {
             PromptHistoryRepository promptHistoryRepository,
             KafkaTemplate<String, String> kafkaTemplate,
             EnvelopeJsonCodec codec) {
-        this.redisTemplate = Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
+        this.redisTemplate =
+                Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
         this.decisionHub = Objects.requireNonNull(decisionHub, "decisionHub must not be null");
         this.promptGenerator =
                 Objects.requireNonNull(promptGenerator, "promptGenerator must not be null");
@@ -62,13 +63,15 @@ public class DecisionCompliancePipelineNode {
         this.promptHistoryRepository =
                 Objects.requireNonNull(
                         promptHistoryRepository, "promptHistoryRepository must not be null");
-        this.kafkaTemplate = Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.kafkaTemplate =
+                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 
     @KafkaListener(topics = KafkaTopics.LIVE_ADVICE_OUT, groupId = "decision-group")
     public void onAdvice(String message) {
-        EventEnvelope<AdviceOutPayload> envelope = codec.readEnvelope(message, ADVICE_ENVELOPE_TYPE);
+        EventEnvelope<AdviceOutPayload> envelope =
+                codec.readEnvelope(message, ADVICE_ENVELOPE_TYPE);
         LiveEventId eventId = envelope.eventId();
         AdviceOutPayload incoming = envelope.payload();
 

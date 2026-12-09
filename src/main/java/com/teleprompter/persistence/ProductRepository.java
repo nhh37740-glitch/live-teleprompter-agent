@@ -21,7 +21,8 @@ public class ProductRepository {
     private final ObjectMapper objectMapper;
 
     public ProductRepository(ProductMapper productMapper, ObjectMapper objectMapper) {
-        this.productMapper = Objects.requireNonNull(productMapper, "productMapper must not be null");
+        this.productMapper =
+                Objects.requireNonNull(productMapper, "productMapper must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
     }
 

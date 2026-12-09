@@ -44,8 +44,10 @@ public class SellingPointPipelineNode {
                 Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.sellingPointMatcher =
                 Objects.requireNonNull(sellingPointMatcher, "sellingPointMatcher must not be null");
-        this.redisTemplate = Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
-        this.kafkaTemplate = Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.redisTemplate =
+                Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
+        this.kafkaTemplate =
+                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 

@@ -21,7 +21,8 @@ public class SsePushPipelineNode {
 
     @KafkaListener(topics = KafkaTopics.LIVE_PROMPT_OUT, groupId = "sse-group")
     public void onPrompt(String message) {
-        EventEnvelope<PromptOutPayload> envelope = codec.readEnvelope(message, PROMPT_ENVELOPE_TYPE);
+        EventEnvelope<PromptOutPayload> envelope =
+                codec.readEnvelope(message, PROMPT_ENVELOPE_TYPE);
         sseHub.publish(envelope.eventId().roomId(), envelope.payload());
     }
 }

@@ -23,7 +23,8 @@ public class LiveSnapshotController {
 
     public LiveSnapshotController(
             KafkaTemplate<String, String> kafkaTemplate, EnvelopeJsonCodec codec) {
-        this.kafkaTemplate = Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.kafkaTemplate =
+                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 

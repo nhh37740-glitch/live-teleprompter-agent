@@ -25,7 +25,8 @@ public class InteractionPipelineNode {
             EnvelopeJsonCodec codec) {
         this.interactionAnalyzer =
                 Objects.requireNonNull(interactionAnalyzer, "interactionAnalyzer must not be null");
-        this.kafkaTemplate = Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
+        this.kafkaTemplate =
+                Objects.requireNonNull(kafkaTemplate, "kafkaTemplate must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
     }
 

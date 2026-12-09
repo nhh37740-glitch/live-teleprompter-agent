@@ -39,7 +39,8 @@ public record SnapshotPayload(
                 || "FLAT".equalsIgnoreCase(clickTrendDirection)) {
             return new ClickTrend.Flat();
         }
-        Direction direction = Direction.valueOf(clickTrendDirection.trim().toUpperCase(Locale.ROOT));
+        Direction direction =
+                Direction.valueOf(clickTrendDirection.trim().toUpperCase(Locale.ROOT));
         return new ClickTrend.Changed(direction, new Rate(clickTrendDelta));
     }
 }
