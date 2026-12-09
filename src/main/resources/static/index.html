@@ -727,7 +727,7 @@
                 lastEventSec: -1,
                 simTimer: null,
                 sending: false,
-                pendingDispatchHint: null,
+                pendingDispatch: null,
                 dispatchDebounceTimer: null,
                 userEditedRawJson: false
             };
@@ -1157,9 +1157,14 @@
                 els.snapshotEditor.value = JSON.stringify(buildCurrentSnapshotPayload(), null, 2);
             }
 
-            async function postSnapshotPayload(payload, toastHint, silent) {
+            async function postSnapshotPayload(payload, toastHint, silent, isCustomJson) {
                 if (state.sending) {
-                    state.pendingDispatchHint = toastHint || '同步最新直播状态';
+                    state.pendingDispatch = {
+                        payload: isCustomJson ? payload : null,
+                        toastHint: toastHint || '同步最新直播状态',
+                        silent: Boolean(silent),
+                        isCustomJson: Boolean(isCustomJson)
+                    };
                     return;
                 }
                 state.sending = true;
@@ -1210,16 +1215,21 @@
                 } finally {
                     state.sending = false;
                     els.sendSnapshotBtn.disabled = false;
-                    if (state.pendingDispatchHint) {
-                        const nextHint = state.pendingDispatchHint;
-                        state.pendingDispatchHint = null;
-                        sendCurrentSnapshot(nextHint, true);
+                    if (state.pendingDispatch) {
+                        const next = state.pendingDispatch;
+                        state.pendingDispatch = null;
+                        if (next.isCustomJson && next.payload) {
+                            next.payload.seq = state.nextSeq;
+                            postSnapshotPayload(next.payload, next.toastHint, next.silent, true);
+                        } else {
+                            sendCurrentSnapshot(next.toastHint, true);
+                        }
                     }
                 }
             }
 
             function sendCurrentSnapshot(toastHint, silent) {
-                return postSnapshotPayload(buildCurrentSnapshotPayload(), toastHint, silent);
+                return postSnapshotPayload(buildCurrentSnapshotPayload(), toastHint, silent, false);
             }
 
             function formatMmSs(totalSeconds) {
@@ -1409,7 +1419,7 @@
                         clearTimeout(state.dispatchDebounceTimer);
                         state.dispatchDebounceTimer = null;
                     }
-                    state.pendingDispatchHint = null;
+                    state.pendingDispatch = null;
                     state.nextSeq = allocateNextSeq(state.roomId, 1);
                     resetRoomPresentation();
                     renderLiveStatePanel();
@@ -1839,7 +1849,7 @@
             els.sendRawJsonBtn.addEventListener('click', () => {
                 try {
                     const parsed = JSON.parse(els.snapshotEditor.value);
-                    postSnapshotPayload(parsed, '已发送自定义 JSON 快照');
+                    postSnapshotPayload(parsed, '已发送自定义 JSON 快照', false, true);
                 } catch (err) {
                     showToast('JSON 格式错误', err.message, 'error');
                 }
@@ -1866,6 +1876,9 @@
                     renderDanmakuFeed();
                     if (expired) {
                         syncRawJsonFromState();
+                        if (els.autoDispatchToggle.checked) {
+                            scheduleSnapshotDispatch('30s 窗口过期同步后端', 150);
+                        }
                     }
                 }
             }, 1000);
