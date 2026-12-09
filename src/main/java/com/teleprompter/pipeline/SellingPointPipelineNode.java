@@ -1,0 +1,118 @@
+package com.teleprompter.pipeline;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.teleprompter.decision.AdviceSource;
+import com.teleprompter.decision.LiveAdvice;
+import com.teleprompter.decision.Priority;
+import com.teleprompter.decision.PriorityScore;
+import com.teleprompter.persistence.ProductRepository;
+import com.teleprompter.sellingpoint.MatchedSellingPoint;
+import com.teleprompter.sellingpoint.NoSellingPointMatch;
+import com.teleprompter.sellingpoint.Product;
+import com.teleprompter.sellingpoint.SellingPoint;
+import com.teleprompter.sellingpoint.SellingPointMatch;
+import com.teleprompter.sellingpoint.SellingPointMatcher;
+import com.teleprompter.sellingpoint.SkuId;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+
+@Component
+public class SellingPointPipelineNode {
+
+    private static final TypeReference<EventEnvelope<InteractionOutPayload>>
+            INTERACTION_ENVELOPE_TYPE = new TypeReference<>() {};
+    private static final Duration PRODUCT_CACHE_TTL = Duration.ofMinutes(10);
+
+    private final ProductRepository productRepository;
+    private final SellingPointMatcher sellingPointMatcher;
+    private final StringRedisTemplate redisTemplate;
+    private final KafkaEventPublisher publisher;
+    private final EnvelopeJsonCodec codec;
+
+    public SellingPointPipelineNode(
+            ProductRepository productRepository,
+            SellingPointMatcher sellingPointMatcher,
+            StringRedisTemplate redisTemplate,
+            KafkaEventPublisher publisher,
+            EnvelopeJsonCodec codec) {
+        this.productRepository =
+                Objects.requireNonNull(productRepository, "productRepository must not be null");
+        this.sellingPointMatcher =
+                Objects.requireNonNull(sellingPointMatcher, "sellingPointMatcher must not be null");
+        this.redisTemplate =
+                Objects.requireNonNull(redisTemplate, "redisTemplate must not be null");
+        this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
+        this.codec = Objects.requireNonNull(codec, "codec must not be null");
+    }
+
+    @KafkaListener(topics = KafkaTopics.LIVE_INTERACTION_OUT, groupId = "sellingpoint-group")
+    public void onInteraction(String message) {
+        EventEnvelope<InteractionOutPayload> envelope =
+                codec.readEnvelope(message, INTERACTION_ENVELOPE_TYPE);
+        InteractionOutPayload payload = envelope.payload();
+        Optional<Product> productOpt = loadProduct(payload.skuId());
+
+        AdviceOutPayload outPayload;
+        if (productOpt.isEmpty()) {
+            outPayload =
+                    AdviceOutPayload.noAdvice(
+                            AdviceSource.SELLING_POINT, "Product not found: " + payload.skuId());
+        } else {
+            SellingPointMatch match =
+                    sellingPointMatcher.match(productOpt.get(), payload.toInteractionResult());
+            outPayload = toAdviceOut(match);
+        }
+
+        EventEnvelope<AdviceOutPayload> outEnvelope =
+                new EventEnvelope<>(envelope.eventId(), outPayload);
+        publisher.publish(KafkaTopics.LIVE_ADVICE_OUT, outEnvelope);
+    }
+
+    private Optional<Product> loadProduct(String skuId) {
+        String cacheKey = RedisKeys.product(skuId);
+        String cachedJson = redisTemplate.opsForValue().get(cacheKey);
+        if (cachedJson != null && !cachedJson.isBlank()) {
+            return Optional.of(codec.readValue(cachedJson, CachedProductPayload.class).toDomain());
+        }
+        Optional<Product> loaded = productRepository.findBySkuId(new SkuId(skuId));
+        loaded.ifPresent(
+                product ->
+                        redisTemplate
+                                .opsForValue()
+                                .set(
+                                        cacheKey,
+                                        codec.writeValue(CachedProductPayload.from(product)),
+                                        PRODUCT_CACHE_TTL));
+        return loaded;
+    }
+
+    private AdviceOutPayload toAdviceOut(SellingPointMatch match) {
+        return switch (match) {
+            case MatchedSellingPoint(SellingPoint point) ->
+                    AdviceOutPayload.of(
+                            new LiveAdvice(
+                                    AdviceSource.SELLING_POINT,
+                                    toPriority(point.score().value()),
+                                    new PriorityScore(point.score().value()),
+                                    point.topic(),
+                                    point.feature() + "：" + point.benefit(),
+                                    point.triggerReason()));
+            case NoSellingPointMatch(String reason) ->
+                    AdviceOutPayload.noAdvice(AdviceSource.SELLING_POINT, reason);
+        };
+    }
+
+    private static Priority toPriority(int score) {
+        if (score >= 80) {
+            return Priority.HIGH;
+        }
+        if (score >= 50) {
+            return Priority.MEDIUM;
+        }
+        return Priority.LOW;
+    }
+}
