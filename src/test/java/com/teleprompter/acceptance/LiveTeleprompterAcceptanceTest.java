@@ -333,8 +333,7 @@ class LiveTeleprompterAcceptanceTest {
             PromptOutPayload second = sse.poll(SSE_SILENCE_WINDOW);
             assertNull(second, "Duplicate topic within 30s must be blocked by Redis cooldown");
 
-            Set<String> cooldownKeys =
-                    redisTemplate.keys("teleprompter:cooldown:" + roomId + ":*");
+            Set<String> cooldownKeys = redisTemplate.keys("teleprompter:cooldown:" + roomId + ":*");
             assertNotNull(cooldownKeys);
             assertFalse(cooldownKeys.isEmpty(), "Expected deterministic cooldown key in Redis");
         }
@@ -469,8 +468,7 @@ class LiveTeleprompterAcceptanceTest {
     }
 
     @Test
-    void e2e12_electronicsHeadphoneNoiseCancellationInquiryTriggersFeaturePitch()
-            throws Exception {
+    void e2e12_electronicsHeadphoneNoiseCancellationInquiryTriggersFeaturePitch() throws Exception {
         String roomId = uniqueRoom("e2e12");
         try (SseTestClient sse = openStream(roomId)) {
             LiveEventId accepted =
