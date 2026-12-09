@@ -507,9 +507,33 @@
                 }
             };
 
+            function seqStorageKey(roomId) {
+                return `teleprompter:nextSeq:${roomId}`;
+            }
+
+            function allocateNextSeq(roomId, minSeq) {
+                let stored = 0;
+                try {
+                    stored = Number(window.localStorage.getItem(seqStorageKey(roomId)) || 0);
+                } catch (_ignored) {
+                    stored = 0;
+                }
+                const candidate = Math.max(
+                    Number.isFinite(stored) ? stored : 0,
+                    Number.isFinite(minSeq) ? minSeq : 0,
+                    Date.now()
+                );
+                try {
+                    window.localStorage.setItem(seqStorageKey(roomId), String(candidate));
+                } catch (_ignored) {
+                    // Ignore storage quota or private mode restrictions
+                }
+                return candidate;
+            }
+
             const state = {
                 roomId: 'room-01',
-                nextSeq: 1,
+                nextSeq: allocateNextSeq('room-01', 1),
                 activeScenario: 'oilControlSpam',
                 eventSource: null,
                 history: [],
@@ -648,12 +672,26 @@
                 }
             }
 
+            function resetRoomPresentation() {
+                state.history = [];
+                state.seenEventIds.clear();
+                state.selectedEventId = null;
+                renderHistoryTimeline();
+                renderComplianceInspector(null);
+                els.heroEmptyState.classList.remove('hidden');
+                els.heroScriptWrapper.classList.add('hidden');
+                els.heroPriorityBadge.classList.add('hidden');
+                els.heroTimestamp.textContent = '';
+            }
+
             function connectSse(showNotification) {
                 const candidate = els.roomIdInput.value.trim() || 'room-01';
                 els.roomIdInput.value = candidate;
                 const roomChanged = candidate !== state.roomId;
                 state.roomId = candidate;
                 if (roomChanged) {
+                    state.nextSeq = allocateNextSeq(state.roomId, 1);
+                    resetRoomPresentation();
                     syncEditorRoomAndSeq();
                 }
 
@@ -721,6 +759,10 @@
                 }
                 if (prompt.eventId) {
                     state.seenEventIds.add(prompt.eventId);
+                }
+                if (typeof prompt.seq === 'number' && Number.isFinite(prompt.seq) && prompt.seq >= state.nextSeq) {
+                    state.nextSeq = allocateNextSeq(state.roomId, prompt.seq + 1);
+                    syncEditorRoomAndSeq();
                 }
 
                 state.history.unshift(prompt);
@@ -907,7 +949,10 @@
                     }
 
                     const sentSeq = Number(parsed.seq) || state.nextSeq;
-                    state.nextSeq = Math.max(state.nextSeq + 1, sentSeq + 1);
+                    state.nextSeq = allocateNextSeq(
+                        parsed.roomId,
+                        Math.max(state.nextSeq + 1, sentSeq + 1)
+                    );
                     syncEditorRoomAndSeq();
                     showToast(
                         `快照已受理 (seq #${body.seq ?? sentSeq})`,
@@ -1057,15 +1102,7 @@
             });
 
             els.clearHistoryBtn.addEventListener('click', () => {
-                state.history = [];
-                state.seenEventIds.clear();
-                state.selectedEventId = null;
-                renderHistoryTimeline();
-                renderComplianceInspector(null);
-                els.heroEmptyState.classList.remove('hidden');
-                els.heroScriptWrapper.classList.add('hidden');
-                els.heroPriorityBadge.classList.add('hidden');
-                els.heroTimestamp.textContent = '';
+                resetRoomPresentation();
             });
 
             window.addEventListener('beforeunload', () => {
