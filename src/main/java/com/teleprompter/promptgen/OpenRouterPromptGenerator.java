@@ -13,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -136,18 +137,27 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
 
     private DraftPrompt invokeModel(
             String model, LiveAdvice winner, String userPrompt, long timeoutMs) {
-        Map<String, Object> body =
-                Map.of(
-                        "model",
-                        model,
-                        "temperature",
-                        0.3,
-                        "max_tokens",
-                        properties.getMaxTokens(),
-                        "messages",
-                        List.of(
-                                Map.of("role", "system", "content", SYSTEM_PROMPT),
-                                Map.of("role", "user", "content", userPrompt)));
+        return invokeModel(model, winner, userPrompt, timeoutMs, !properties.isReasoningEnabled());
+    }
+
+    private DraftPrompt invokeModel(
+            String model,
+            LiveAdvice winner,
+            String userPrompt,
+            long timeoutMs,
+            boolean disableReasoning) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("temperature", 0.3);
+        body.put("max_tokens", properties.getMaxTokens());
+        if (disableReasoning) {
+            body.put("reasoning", Map.of("enabled", false));
+        }
+        body.put(
+                "messages",
+                List.of(
+                        Map.of("role", "system", "content", SYSTEM_PROMPT),
+                        Map.of("role", "user", "content", userPrompt)));
 
         String requestJson;
         try {
@@ -156,6 +166,7 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
             throw new IllegalStateException("Failed to serialize OpenRouter request body", ex);
         }
 
+        long startNanos = System.nanoTime();
         long effectiveTimeoutMs = Math.max(100L, timeoutMs);
         URI endpoint = resolveCompletionsUri(properties.getBaseUrl());
         HttpRequest request =
@@ -194,6 +205,16 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
 
         int statusCode = response.statusCode();
         String rawResponse = response.body();
+        if (statusCode == 400
+                && disableReasoning
+                && rawResponse != null
+                && rawResponse.toLowerCase(java.util.Locale.ROOT).contains("reasoning")) {
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+            long remainingMs = effectiveTimeoutMs - elapsedMs;
+            if (remainingMs > 100L) {
+                return invokeModel(model, winner, userPrompt, remainingMs, false);
+            }
+        }
         if (statusCode == 429 || statusCode >= 500 || statusCode < 200 || statusCode >= 300) {
             throw new IllegalStateException(
                     "OpenRouter HTTP " + statusCode + " for model " + model);
