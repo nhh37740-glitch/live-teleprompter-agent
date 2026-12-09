@@ -6,7 +6,6 @@ import com.teleprompter.decision.AdviceSource;
 import com.teleprompter.decision.LiveAdvice;
 import com.teleprompter.decision.SelectedAdvice;
 import jakarta.annotation.PreDestroy;
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -19,7 +18,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -52,7 +54,8 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.httpClient =
                 HttpClient.newBuilder()
-                        .connectTimeout(Duration.ofMillis(Math.max(100L, properties.getTimeoutMs())))
+                        .connectTimeout(
+                                Duration.ofMillis(Math.max(100L, properties.getTimeoutMs())))
                         .build();
     }
 
@@ -153,10 +156,11 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
             throw new IllegalStateException("Failed to serialize OpenRouter request body", ex);
         }
 
+        long effectiveTimeoutMs = Math.max(100L, timeoutMs);
         URI endpoint = resolveCompletionsUri(properties.getBaseUrl());
         HttpRequest request =
                 HttpRequest.newBuilder(endpoint)
-                        .timeout(Duration.ofMillis(Math.max(100L, timeoutMs)))
+                        .timeout(Duration.ofMillis(effectiveTimeoutMs))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                         .header(
@@ -168,18 +172,24 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
                                         requestJson, StandardCharsets.UTF_8))
                         .build();
 
+        CompletableFuture<HttpResponse<String>> future =
+                httpClient.sendAsync(
+                        request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         HttpResponse<String> response;
         try {
-            response =
-                    httpClient.send(
-                            request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            response = future.get(effectiveTimeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            future.cancel(true);
+            throw new IllegalStateException(
+                    "OpenRouter timeout after " + effectiveTimeoutMs + "ms for model " + model, ex);
         } catch (InterruptedException ex) {
+            future.cancel(true);
             Thread.currentThread().interrupt();
             throw new IllegalStateException(
                     "Interrupted while calling OpenRouter model " + model, ex);
-        } catch (IOException ex) {
+        } catch (ExecutionException ex) {
             throw new IllegalStateException(
-                    "OpenRouter I/O or timeout error for model " + model, ex);
+                    "OpenRouter I/O or execution error for model " + model, ex.getCause());
         }
 
         int statusCode = response.statusCode();

@@ -754,18 +754,18 @@ class LiveTeleprompterAcceptanceTest {
                     "/chat/completions",
                     exchange -> {
                         try {
+                            exchange.getResponseHeaders().add("Content-Type", "application/json");
+                            exchange.sendResponseHeaders(200, 0);
                             Thread.sleep(800L);
-                        } catch (InterruptedException ignored) {
-                            Thread.currentThread().interrupt();
-                        }
-                        byte[] body =
-                                "{\"error\":\"simulated upstream timeout\"}"
-                                        .getBytes(StandardCharsets.UTF_8);
-                        try {
-                            exchange.sendResponseHeaders(503, body.length);
+                            byte[] body =
+                                    "{\"choices\":[{\"message\":{\"content\":\"late\"}}]}"
+                                            .getBytes(StandardCharsets.UTF_8);
                             try (OutputStream out = exchange.getResponseBody()) {
                                 out.write(body);
                             }
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                            exchange.close();
                         } catch (Exception ignored) {
                             exchange.close();
                         }
