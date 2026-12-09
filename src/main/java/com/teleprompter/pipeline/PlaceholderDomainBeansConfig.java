@@ -16,10 +16,12 @@ import com.teleprompter.stage.StageEngine;
 import com.teleprompter.stage.StageScore;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
+@EnableConfigurationProperties(LlmProperties.class)
 public class PlaceholderDomainBeansConfig {
 
     @Bean

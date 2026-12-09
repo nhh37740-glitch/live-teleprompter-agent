@@ -36,6 +36,12 @@ public class SseHub {
                     emitter.complete();
                 });
         emitter.onError(ex -> cleanup.run());
+        try {
+            emitter.send(SseEmitter.event().comment("connected"));
+        } catch (IOException ex) {
+            cleanup.run();
+            emitter.completeWithError(ex);
+        }
         return emitter;
     }
 
