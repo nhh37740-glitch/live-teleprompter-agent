@@ -192,10 +192,15 @@ class RuleBasedSellingPointMatcherTest {
                         embedCalls.incrementAndGet();
                         return texts.stream()
                                 .map(
-                                        t ->
-                                                t.contains("充电") || t.contains("续航")
-                                                        ? new double[] {0.99, 0.14}
-                                                        : new double[] {0.0, 1.0})
+                                        t -> {
+                                            if (t.contains("充电") || t.contains("续航")) {
+                                                return new double[] {1.0, 0.0, 0.0};
+                                            }
+                                            if (t.contains("蓝牙")) {
+                                                return new double[] {0.0, 1.0, 0.0};
+                                            }
+                                            return new double[] {0.0, 0.0, 1.0};
+                                        })
                                 .toList();
                     }
                 };
