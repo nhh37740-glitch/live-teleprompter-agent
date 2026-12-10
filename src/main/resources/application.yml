@@ -51,6 +51,9 @@ teleprompter:
     spam-base-score: 92
     normal-question-score: 78
     negative-price-score: 85
+    max-evaluated-questions: 10
+    max-matched-points: 3
+    max-questions-per-point: 3
     embedding:
       enabled: ${TELEPROMPTER_EMBEDDING_ENABLED:false}
       base-url: ${TELEPROMPTER_EMBEDDING_BASE_URL:${TELEPROMPTER_LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}}

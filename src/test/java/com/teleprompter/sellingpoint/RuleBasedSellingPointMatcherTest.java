@@ -229,4 +229,67 @@ class RuleBasedSellingPointMatcherTest {
         assertEquals("单耳续航9小时", matched.point().benefit());
         assertEquals(1, embedCalls.get());
     }
+
+    @Test
+    void matchTopShouldGroupMultipleQuestionsUnderSameBenefitAndReturnTopThree() {
+        AtomicInteger embedCalls = new AtomicInteger();
+        TextEmbeddingClient stubClient =
+                new TextEmbeddingClient() {
+                    @Override
+                    public boolean isReady() {
+                        return true;
+                    }
+
+                    @Override
+                    public List<double[]> embed(List<String> texts) {
+                        embedCalls.incrementAndGet();
+                        return texts.stream()
+                                .map(
+                                        t -> {
+                                            if (t.contains("苹果")
+                                                    || t.contains("安卓")
+                                                    || t.contains("蓝牙")) {
+                                                return new double[] {1.0, 0.0, 0.0};
+                                            }
+                                            if (t.contains("充") || t.contains("续航")) {
+                                                return new double[] {0.0, 1.0, 0.0};
+                                            }
+                                            return new double[] {0.0, 0.0, 1.0};
+                                        })
+                                .toList();
+                    }
+                };
+        SellingPointEmbeddingProperties embProps = new SellingPointEmbeddingProperties();
+        embProps.setEnabled(true);
+        embProps.setSimilarityThreshold(0.60);
+        EmbeddingSemanticMatcher semanticMatcher =
+                new EmbeddingSemanticMatcher(stubClient, embProps);
+        RuleBasedSellingPointMatcher matcher =
+                new RuleBasedSellingPointMatcher(new SellingPointProperties(), semanticMatcher);
+
+        InteractionResult interaction =
+                new InteractionResult(
+                        new QuestionSignal.Normal(
+                                List.of(
+                                        new HotQuestion("降噪效果怎么样？", 1),
+                                        new HotQuestion("坐地铁戴着降噪明显吗？", 1),
+                                        new HotQuestion("苹果安卓都通用吗？", 1),
+                                        new HotQuestion("充一次电能听多久？", 1),
+                                        new HotQuestion("主播今天衣服真好看吗？", 1))),
+                        List.of(),
+                        false);
+
+        List<SellingPoint> topPoints = matcher.matchTop(HEADPHONE, interaction, 3);
+        assertEquals(3, topPoints.size());
+        assertEquals(1, embedCalls.get());
+
+        SellingPoint noisePoint = topPoints.getFirst();
+        assertEquals("深度降噪", noisePoint.benefit());
+        assertTrue(noisePoint.triggerReason().contains("降噪效果怎么样？"));
+        assertTrue(noisePoint.triggerReason().contains("坐地铁戴着降噪明显吗？"));
+
+        List<String> benefits = topPoints.stream().map(SellingPoint::benefit).toList();
+        assertTrue(benefits.contains("蓝牙5.4芯片"));
+        assertTrue(benefits.contains("单耳续航9小时"));
+    }
 }
