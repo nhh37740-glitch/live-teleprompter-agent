@@ -12,7 +12,8 @@ public record CachedProductPayload(
         String spec,
         BigDecimal price,
         List<String> ingredients,
-        List<String> benefits) {
+        List<String> benefits,
+        List<String> highlights) {
 
     public static CachedProductPayload from(Product product) {
         return new CachedProductPayload(
@@ -21,7 +22,8 @@ public record CachedProductPayload(
                 product.spec(),
                 product.price().amount(),
                 product.ingredients(),
-                product.benefits());
+                product.benefits(),
+                product.highlights());
     }
 
     public Product toDomain() {
@@ -31,6 +33,7 @@ public record CachedProductPayload(
                 spec,
                 new Price(price),
                 ingredients == null ? List.of() : ingredients,
-                benefits == null ? List.of() : benefits);
+                benefits == null ? List.of() : benefits,
+                highlights == null ? List.of() : highlights);
     }
 }

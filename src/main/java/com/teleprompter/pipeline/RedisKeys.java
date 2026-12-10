@@ -19,4 +19,8 @@ public final class RedisKeys {
     public static String cooldown(String roomId, String cooldownKey) {
         return "teleprompter:cooldown:" + roomId + ":" + cooldownKey;
     }
+
+    public static String embedding(String cacheKey) {
+        return "teleprompter:emb:" + cacheKey;
+    }
 }

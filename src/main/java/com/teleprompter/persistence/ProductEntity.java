@@ -18,6 +18,7 @@ public class ProductEntity {
     private BigDecimal price;
     private String ingredients;
     private String benefits;
+    private String highlights;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -75,6 +76,14 @@ public class ProductEntity {
 
     public void setBenefits(String benefits) {
         this.benefits = benefits;
+    }
+
+    public String getHighlights() {
+        return highlights;
+    }
+
+    public void setHighlights(String highlights) {
+        this.highlights = highlights;
     }
 
     public LocalDateTime getCreatedAt() {
