@@ -1693,6 +1693,8 @@
                         { atSec: 34, note: '多点追问', clearWindow: true, messages: ['敏感肌能用吗？', '洗完会紧绷拔干吗？', '卸得了防晒吗？'], onlineUsers: 1320, trend: 'UP', delta: 0.18, conv: 0.11 },
                         { atSec: 60, note: '价格异议', clearWindow: true, messages: ['79价格太贵了', '太贵了不划算'], onlineUsers: 880, trend: 'DOWN', delta: 0.13, conv: 0.05 },
                         { atSec: 84, note: '高意向促单', clearWindow: true, messages: ['快上链接！', '怎么买？拍两支'], onlineUsers: 2100, trend: 'UP', delta: 0.33, conv: 0.27 },
+                        { atSec: 112, note: '促单热抢', clearWindow: true, messages: ['已拍两支求快发！', '保质期到哪一年？'], onlineUsers: 1940, trend: 'UP', delta: 0.18, conv: 0.22 },
+                        { atSec: 144, note: '促单近切段', messages: ['抢到了好划算'], onlineUsers: 1480, trend: 'FLAT', delta: 0.0, conv: 0.13 },
                         { atSec: 156, note: '收尾答疑', clearWindow: true, messages: ['男生油皮能洗干净吗？'], onlineUsers: 960, trend: 'FLAT', delta: 0.0, conv: 0.08 }
                     ]
                 },
@@ -1721,6 +1723,8 @@
                         { atSec: 34, note: '多点提问', clearWindow: true, messages: ['玻色因紧致效果好吗？', '干皮冬天用够保湿吗？'], onlineUsers: 1380, trend: 'UP', delta: 0.18, conv: 0.11 },
                         { atSec: 60, note: '价格异议', clearWindow: true, messages: ['269价格太贵了', '太贵了不划算'], onlineUsers: 900, trend: 'DOWN', delta: 0.14, conv: 0.05 },
                         { atSec: 84, note: '高意向促单', clearWindow: true, messages: ['快上链接！', '马上拍两瓶'], onlineUsers: 2240, trend: 'UP', delta: 0.35, conv: 0.28 },
+                        { atSec: 112, note: '促单热抢', clearWindow: true, messages: ['已拍两瓶求新鲜日期！', '有礼盒装吗？'], onlineUsers: 2020, trend: 'UP', delta: 0.19, conv: 0.23 },
+                        { atSec: 144, note: '促单近切段', messages: ['给妈妈也抢了一瓶'], onlineUsers: 1540, trend: 'FLAT', delta: 0.0, conv: 0.14 },
                         { atSec: 156, note: '收尾答疑', clearWindow: true, messages: ['需要掌心乳化吗？'], onlineUsers: 1010, trend: 'FLAT', delta: 0.0, conv: 0.09 }
                     ]
                 },
@@ -1752,6 +1756,8 @@
                         { atSec: 44, note: '多点语义提问', messages: ['苹果安卓都通用吗？', '充一次电能听多久？', '跑步戴着会掉吗？'], onlineUsers: 1560, trend: 'UP', delta: 0.19, conv: 0.13 },
                         { atSec: 62, note: '价格异议', clearWindow: true, messages: ['299价格太贵了', '太贵了不划算'], onlineUsers: 980, trend: 'DOWN', delta: 0.14, conv: 0.05 },
                         { atSec: 84, note: '高意向促单', clearWindow: true, messages: ['快上链接马上拍', '苹果安卓通用吗？冲了'], onlineUsers: 2400, trend: 'UP', delta: 0.35, conv: 0.29 },
+                        { atSec: 112, note: '促单热抢', clearWindow: true, messages: ['已拍白色款！', '质保几年支持7天无理由吗？'], onlineUsers: 2140, trend: 'UP', delta: 0.20, conv: 0.24 },
+                        { atSec: 144, note: '促单近切段', messages: ['抢到一台坐等收货'], onlineUsers: 1620, trend: 'FLAT', delta: 0.0, conv: 0.14 },
                         { atSec: 156, note: '收尾答疑', clearWindow: true, messages: ['打游戏有延迟吗？', '支持防水吗？'], onlineUsers: 1100, trend: 'FLAT', delta: 0.0, conv: 0.09 }
                     ]
                 }
@@ -2579,13 +2585,14 @@
                 const nowSec = state.simTotalSec;
                 const seg = resolveScheduleForSecond(nowSec);
                 const product = PRODUCTS[state.live.currentProductId] || PRODUCTS['20001'];
+                const stageChanged = seg.stage !== state.live.currentStage;
 
                 state.live.currentStage = seg.stage;
                 state.live.plannedSeconds = seg.plannedSeconds;
                 state.live.elapsedSeconds = Math.min(seg.plannedSeconds, Math.max(0, nowSec - seg.startSec));
 
-                let shouldDispatch = false;
-                let dispatchNote = '';
+                let shouldDispatch = stageChanged;
+                let dispatchNote = stageChanged ? `${product.name} 进入${seg.label}` : '';
                 for (const ev of product.timeline) {
                     if (ev.atSec > prevSec && ev.atSec <= nowSec) {
                         if (ev.clearWindow) state.danmakuWindow = [];
@@ -2703,11 +2710,20 @@
                     ]);
                     const replacedCount = extractMeasurement(replacedJson, 'COUNT');
                     const fallbackCount = extractMeasurement(fallbackJson, 'COUNT');
-                    els.metricComplianceReplaced.textContent = replacedCount != null ? String(Math.round(replacedCount)) : '0';
-                    els.metricLlmFallback.textContent = fallbackCount != null ? String(Math.round(fallbackCount)) : '0';
+                    let anyOk = false;
+                    if (replacedJson) {
+                        anyOk = true;
+                        els.metricComplianceReplaced.textContent = replacedCount != null ? String(Math.round(replacedCount)) : '0';
+                    }
+                    if (fallbackJson) {
+                        anyOk = true;
+                        els.metricLlmFallback.textContent = fallbackCount != null ? String(Math.round(fallbackCount)) : '0';
+                    }
 
                     PIPELINE_NODES.forEach((node, idx) => {
                         const data = nodeJsons[idx];
+                        if (!data) return;
+                        anyOk = true;
                         const count = extractMeasurement(data, 'COUNT') || 0;
                         const totalTimeSec = extractMeasurement(data, 'TOTAL_TIME') || 0;
                         const avgMs = count > 0 ? (totalTimeSec / count) * 1000 : null;
@@ -2716,7 +2732,7 @@
                         if (msEl) msEl.textContent = avgMs != null ? `${avgMs.toFixed(1)} ms` : '-- ms';
                         if (cntEl) cntEl.textContent = `n=${Math.round(count)}`;
                     });
-                    els.metricsLastUpdated.textContent = formatClock();
+                    els.metricsLastUpdated.textContent = anyOk ? formatClock() : '指标暂不可用';
                 } finally {
                     state.pollingMetrics = false;
                 }
@@ -2780,6 +2796,8 @@
                         { atSec: 34, note: '多点提问', clearWindow: true, messages: [q1, q2], onlineUsers: 1320, trend: 'UP', delta: 0.17, conv: 0.11 },
                         { atSec: 60, note: '价格异议', clearWindow: true, messages: [qPrice, '太贵了不划算'], onlineUsers: 960, trend: 'DOWN', delta: 0.13, conv: 0.05 },
                         { atSec: 84, note: '高意向促单', clearWindow: true, messages: ['快上链接马上拍！', '怎么买？'], onlineUsers: 2240, trend: 'UP', delta: 0.34, conv: 0.28 },
+                        { atSec: 112, note: '促单热抢', clearWindow: true, messages: ['已下单求快发！', '还有现货吗？'], onlineUsers: 2040, trend: 'UP', delta: 0.19, conv: 0.23 },
+                        { atSec: 144, note: '促单近切段', messages: ['抢到了坐等收货'], onlineUsers: 1560, trend: 'FLAT', delta: 0.0, conv: 0.14 },
                         { atSec: 156, note: '收尾答疑', clearWindow: true, messages: ['日常怎么清洗保养？'], onlineUsers: 1020, trend: 'FLAT', delta: 0.0, conv: 0.09 }
                     ]
                 };
