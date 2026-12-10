@@ -915,7 +915,7 @@ class LiveTeleprompterAcceptanceTest {
                             snapshot(
                                     roomId,
                                     2L,
-                                    List.of("油皮能用吗？", "干皮保湿效果怎么样？", "敏感肌能修护吗？"),
+                                    List.of("油皮能用吗？", "保湿效果怎么样？", "敏感肌能修护吗？"),
                                     1120,
                                     "UP",
                                     0.10,
