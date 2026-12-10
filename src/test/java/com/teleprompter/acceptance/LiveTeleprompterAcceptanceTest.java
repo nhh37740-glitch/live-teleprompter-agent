@@ -908,6 +908,8 @@ class LiveTeleprompterAcceptanceTest {
             PromptOutPayload firstPrompt = sse.poll(SSE_RECEIVE_TIMEOUT);
             assertNotNull(firstPrompt, "Expected first SSE prompt for oil-control selling point");
             assertTrue(firstPrompt.finalScript().contains("控油"));
+            assertEquals(List.of("控油"), firstPrompt.matchedSellingPoints());
+            assertEquals("SELLING_POINT", firstPrompt.decisionSource());
             assertPromptHistoryPersisted(roomId, first.eventId());
 
             LiveEventId second =
@@ -939,6 +941,12 @@ class LiveTeleprompterAcceptanceTest {
                             && secondPrompt.finalScript().contains("修护"),
                     "Expected merged uncooled selling points in script, got: "
                             + secondPrompt.finalScript());
+            assertTrue(
+                    secondPrompt.matchedSellingPoints().containsAll(List.of("保湿", "修护")),
+                    "Expected matchedSellingPoints to expose uncooled points, got: "
+                            + secondPrompt.matchedSellingPoints());
+            assertFalse(secondPrompt.matchedSellingPoints().contains("控油"));
+            assertFalse(secondPrompt.draftScript().isBlank());
             assertPromptHistoryPersisted(roomId, second.eventId());
         }
 
@@ -951,6 +959,17 @@ class LiveTeleprompterAcceptanceTest {
                 catalogJson.get(0).path("highlights").isArray()
                         && !catalogJson.get(0).path("highlights").isEmpty(),
                 "Expected MySQL product highlights in catalog API response");
+
+        ResponseEntity<String> newUiResponse = restTemplate.getForEntity("/", String.class);
+        assertEquals(HttpStatus.OK, newUiResponse.getStatusCode());
+        assertTrue(newUiResponse.getBody() != null && newUiResponse.getBody().contains("/legacy.html"));
+
+        ResponseEntity<String> legacyUiResponse =
+                restTemplate.getForEntity("/legacy.html", String.class);
+        assertEquals(HttpStatus.OK, legacyUiResponse.getStatusCode());
+        assertTrue(
+                legacyUiResponse.getBody() != null
+                        && legacyUiResponse.getBody().contains("体验新版 UI"));
     }
 
     private SseTestClient openStream(String roomId) throws InterruptedException {
