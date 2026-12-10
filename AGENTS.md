@@ -8,6 +8,7 @@
 
 ## 验收与安全铁律
 - 严禁通过删改、注释或放宽 E2E 验收断言来让 CI 变绿。
+- 尽量少写零散单元测试，新核心行为优先沉淀到端到端验收测试（`LiveTeleprompterAcceptanceTest`）与 `ArchitectureBoundaryTest`。
 - 严禁将 `OPENROUTER_API_KEY`、数据库密码、真实 `.env` 等任何敏感信息硬编码或提交进仓库。
 
 ## 云端闭环流程

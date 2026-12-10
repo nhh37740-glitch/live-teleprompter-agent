@@ -886,6 +886,73 @@ class LiveTeleprompterAcceptanceTest {
         }
     }
 
+    @Test
+    void e2e22_cooledSellingPointDoesNotBlockFreshUncooledSellingPoints() throws Exception {
+        String roomId = uniqueRoom("e2e22-cooldown-funnel");
+        try (SseTestClient sse = openStream(roomId)) {
+            LiveEventId first =
+                    postSnapshot(
+                            snapshot(
+                                    roomId,
+                                    1L,
+                                    List.of("油皮能用吗？"),
+                                    1100,
+                                    "UP",
+                                    0.10,
+                                    0.08,
+                                    LiveStage.PRODUCT_PITCH,
+                                    80,
+                                    300,
+                                    "12345"));
+
+            PromptOutPayload firstPrompt = sse.poll(SSE_RECEIVE_TIMEOUT);
+            assertNotNull(firstPrompt, "Expected first SSE prompt for oil-control selling point");
+            assertTrue(firstPrompt.finalScript().contains("控油"));
+            assertPromptHistoryPersisted(roomId, first.eventId());
+
+            LiveEventId second =
+                    postSnapshot(
+                            snapshot(
+                                    roomId,
+                                    2L,
+                                    List.of("油皮能用吗？", "保湿效果怎么样？", "敏感肌能修护吗？"),
+                                    1120,
+                                    "UP",
+                                    0.10,
+                                    0.08,
+                                    LiveStage.PRODUCT_PITCH,
+                                    90,
+                                    300,
+                                    "12345"));
+
+            PromptOutPayload secondPrompt = sse.poll(SSE_RECEIVE_TIMEOUT);
+            assertNotNull(
+                    secondPrompt,
+                    "Expected uncooled selling points to bypass cooled oil-control point");
+            assertEquals("PASSED", secondPrompt.complianceStatus());
+            assertFalse(
+                    secondPrompt.triggerReason().contains("油皮能用吗"),
+                    "Cooled oil-control question should be filtered out, got: "
+                            + secondPrompt.triggerReason());
+            assertTrue(
+                    secondPrompt.finalScript().contains("保湿")
+                            && secondPrompt.finalScript().contains("修护"),
+                    "Expected merged uncooled selling points in script, got: "
+                            + secondPrompt.finalScript());
+            assertPromptHistoryPersisted(roomId, second.eventId());
+        }
+
+        ResponseEntity<String> catalogResponse =
+                restTemplate.getForEntity("/api/live/products?limit=10", String.class);
+        assertEquals(HttpStatus.OK, catalogResponse.getStatusCode());
+        JsonNode catalogJson = objectMapper.readTree(catalogResponse.getBody());
+        assertTrue(catalogJson.isArray() && !catalogJson.isEmpty());
+        assertTrue(
+                catalogJson.get(0).path("highlights").isArray()
+                        && !catalogJson.get(0).path("highlights").isEmpty(),
+                "Expected MySQL product highlights in catalog API response");
+    }
+
     private SseTestClient openStream(String roomId) throws InterruptedException {
         SseTestClient client = new SseTestClient(objectMapper);
         URI uri = URI.create("http://localhost:" + port + "/api/live/stream/" + roomId);
