@@ -101,8 +101,7 @@ public class OpenAiCompatibleEmbeddingClient implements TextEmbeddingClient {
             long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budgetMs);
             int batchSize = Math.max(1, properties.getMaxBatchSize());
             for (int start = 0; start < missingTexts.size(); start += batchSize) {
-                long remainingMs =
-                        TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+                long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
                 if (remainingMs <= 0L) {
                     throw new IllegalStateException(
                             "Embedding request timeout budget exceeded (" + budgetMs + "ms)");
