@@ -962,7 +962,9 @@ class LiveTeleprompterAcceptanceTest {
 
         ResponseEntity<String> newUiResponse = restTemplate.getForEntity("/", String.class);
         assertEquals(HttpStatus.OK, newUiResponse.getStatusCode());
-        assertTrue(newUiResponse.getBody() != null && newUiResponse.getBody().contains("/legacy.html"));
+        assertTrue(
+                newUiResponse.getBody() != null
+                        && newUiResponse.getBody().contains("/legacy.html"));
 
         ResponseEntity<String> legacyUiResponse =
                 restTemplate.getForEntity("/legacy.html", String.class);
