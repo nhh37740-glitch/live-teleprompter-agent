@@ -36,6 +36,8 @@ management:
         include: health,metrics
 
 teleprompter:
+  ingestion:
+    batch-window-seconds: ${TELEPROMPTER_INGESTION_BATCH_WINDOW_SECONDS:15}
   features:
     llm-enabled: ${TELEPROMPTER_LLM_ENABLED:true}
   banned-words:
