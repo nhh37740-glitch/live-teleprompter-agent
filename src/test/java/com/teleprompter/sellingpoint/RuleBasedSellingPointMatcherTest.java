@@ -193,7 +193,7 @@ class RuleBasedSellingPointMatcherTest {
                         return texts.stream()
                                 .map(
                                         t -> {
-                                            if (t.contains("充电") || t.contains("续航")) {
+                                            if (t.contains("充") || t.contains("续航")) {
                                                 return new double[] {1.0, 0.0, 0.0};
                                             }
                                             if (t.contains("蓝牙")) {
