@@ -59,6 +59,8 @@ class RuleBasedSellingPointMatcherTest {
         SellingPointMatch match = matcher.match(HEADPHONE, interaction);
         MatchedSellingPoint matched = assertInstanceOf(MatchedSellingPoint.class, match);
         assertEquals("深度降噪", matched.point().benefit());
+        assertTrue(matched.point().feature().contains("详细卖点："));
+        assertTrue(matched.point().feature().contains("蓝牙5.4芯片"));
         assertEquals(0, embedCalls.get());
     }
 

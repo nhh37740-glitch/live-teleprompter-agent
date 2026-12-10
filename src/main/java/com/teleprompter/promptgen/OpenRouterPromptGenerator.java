@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -38,11 +39,14 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
 
     private static final String SYSTEM_PROMPT =
             """
-            你是专业直播电商实时提词助手。请把输入的结构化决策提案润色为主播可直接照念的口语化提词，并严格遵守以下硬性规则：
+            你是专业直播电商实时提词助手。请把输入的结构化决策提案与协同上下文，润色为主播可直接照念的口语化提词，并严格遵守以下硬性规则：
             1. 严格合规：严禁使用中国《广告法》违禁词、极限词和医疗宣称（严禁出现：最强、最好、最佳、第一、全网最低、绝对、顶级、根治、治愈、治疗、消炎、立竿见影、国家级、100%有效等）。
-            2. 严禁幻觉：只能基于输入素材中真实出现的成分、规格、价格、功效或阶段事实来表达，绝不编造任何未提供的参数、折扣金额、赠品或权威认证。
-            3. 自然口语：suggestedScript 控制在 40~90 字，亲切有节奏，像真主播在镜头前说话；actionAdvice 给出 1 条具体动作或镜头引导建议（10~30 字）。
-            4. 严格输出纯 JSON 对象（不要任何 Markdown 代码块或额外解释）：
+            2. 严禁幻觉：只能基于输入素材中真实出现的成分、规格、价格、功效、详细卖点或阶段事实来表达，绝不编造任何未提供的参数、折扣金额、赠品或权威认证。
+            3. 上下文融合：
+               - 若需要切换阶段且同时存在热点卖点/观众提问，请先用真实商品卖点简洁回应观众问题，再顺势自然过渡到下一阶段。
+               - 若保持当前阶段，请严格结合“当前阶段目标”来组织卖点回应（例如讲解期侧重讲透细节、促单期答完顺势引导下单、预热期侧重互动留人）。
+            4. 表达自然不套话：suggestedScript 控制在 45~95 字，像真主播现场说话；避免反复使用“家人们/姐妹们/手慢无”等陈旧固定开场白，按具体问题与商品特点灵活换角度切入；actionAdvice 给出 1 条具体动作或镜头引导建议（10~30 字）。
+            5. 严格输出纯 JSON 对象（不要任何 Markdown 代码块或额外解释）：
             {"suggestedScript":"...","actionAdvice":"..."}
             """;
 
@@ -95,19 +99,7 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
 
     private DraftPrompt generateWithOpenRouter(SelectedAdvice advice) {
         LiveAdvice winner = advice.winner();
-        String userPrompt =
-                "提案来源："
-                        + winner.source().name()
-                        + "\n优先级："
-                        + winner.priority().name()
-                        + "\n主题："
-                        + winner.topic()
-                        + "\n可用真实素材（严禁超出此范围编造参数）："
-                        + winner.material()
-                        + "\n触发原因："
-                        + winner.triggerReason()
-                        + "\n仲裁说明："
-                        + advice.arbitrationReason();
+        String userPrompt = buildUserPrompt(advice);
 
         long budgetMs = Math.max(100L, properties.getTimeoutMs());
         long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budgetMs);
@@ -140,24 +132,173 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
         return invokeModel(model, winner, userPrompt, timeoutMs, !properties.isReasoningEnabled());
     }
 
-    private DraftPrompt invokeModel(
-            String model,
-            LiveAdvice winner,
-            String userPrompt,
-            long timeoutMs,
-            boolean disableReasoning) {
+    Map<String, Object> buildRequestBody(
+            String model, String userPrompt, boolean disableReasoning) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
-        body.put("temperature", 0.3);
+        body.put("temperature", properties.getTemperature());
         body.put("max_tokens", properties.getMaxTokens());
         if (disableReasoning) {
-            body.put("reasoning", Map.of("enabled", false));
+            if (isDashScopeEndpoint()) {
+                body.put("enable_thinking", false);
+            } else {
+                body.put("reasoning", Map.of("enabled", false));
+            }
         }
         body.put(
                 "messages",
                 List.of(
                         Map.of("role", "system", "content", SYSTEM_PROMPT),
                         Map.of("role", "user", "content", userPrompt)));
+        return body;
+    }
+
+    String buildUserPrompt(SelectedAdvice advice) {
+        LiveAdvice winner = advice.winner();
+        LiveAdvice sellingAdvice = findAdviceBySource(advice, AdviceSource.SELLING_POINT);
+        LiveAdvice stageAdvice = findAdviceBySource(advice, AdviceSource.STAGE_ENGINE);
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("【主决策提案】\n")
+                .append("提案来源：")
+                .append(winner.source().name())
+                .append("\n优先级：")
+                .append(winner.priority().name())
+                .append("\n主题：")
+                .append(winner.topic())
+                .append("\n可用真实素材（严禁超出此范围编造参数）：")
+                .append(winner.material())
+                .append("\n触发原因：")
+                .append(winner.triggerReason())
+                .append("\n仲裁说明：")
+                .append(advice.arbitrationReason());
+
+        if (stageAdvice != null) {
+            appendStageContext(sb, stageAdvice, winner.source() == AdviceSource.STAGE_ENGINE);
+        }
+
+        boolean stageWinnerIsSwitch =
+                stageAdvice != null
+                        && winner.source() == AdviceSource.STAGE_ENGINE
+                        && isStageSwitch(stageAdvice);
+
+        if (winner.source() == AdviceSource.STAGE_ENGINE && sellingAdvice != null) {
+            String heading =
+                    stageWinnerIsSwitch
+                            ? "\n\n【同步存在的观众热点提问与商品卖点（请先回应再切段）】\n"
+                            : "\n\n【同步存在的观众热点提问与商品卖点（请在保持当前阶段时一并回应）】\n";
+            sb.append(heading)
+                    .append("卖点主题：")
+                    .append(sellingAdvice.topic())
+                    .append("\n观众触发原因：")
+                    .append(sellingAdvice.triggerReason())
+                    .append("\n商品真实卖点素材：")
+                    .append(sellingAdvice.material());
+        }
+
+        sb.append("\n\n【生成执行要求】\n");
+        if (stageWinnerIsSwitch && sellingAdvice != null) {
+            sb.append("当前需要切换直播阶段，且观众正在关注上述热点问题。请先用商品真实卖点把热点问题回应到位，再自然过渡到目标阶段。");
+        } else if (winner.source() == AdviceSource.STAGE_ENGINE && sellingAdvice != null) {
+            sb.append("当前保持所在直播阶段不变，请结合上述当前阶段目标与节奏提示，一并用商品真实卖点回应观众的热点问题。");
+        } else if (winner.source() == AdviceSource.SELLING_POINT && stageAdvice != null) {
+            if (isStageSwitch(stageAdvice)) {
+                sb.append("以回应当前商品卖点热点为主，同时可轻带出即将切换阶段的预告，做到节奏连贯。");
+            } else {
+                sb.append("当前保持所在直播阶段不变，请紧密结合上述“当前阶段目标”来回应观众的卖点提问或价格顾虑。");
+            }
+        } else {
+            sb.append("请严格结合上述真实素材与阶段目标，生成自然口语化的主播提词。");
+        }
+        return sb.toString();
+    }
+
+    private void appendStageContext(
+            StringBuilder sb, LiveAdvice stageAdvice, boolean stageIsWinner) {
+        String topic = stageAdvice.topic();
+        sb.append("\n\n【直播阶段上下文】\n");
+        if (isStageSwitch(stageAdvice)) {
+            String nextStage = extractStageCode(topic, "STAGE_SWITCH:");
+            String currentStage = extractFromStage(stageAdvice.material());
+            sb.append("阶段动作：切换阶段（")
+                    .append(stageAdvice.material())
+                    .append("）\n阶段触发原因：")
+                    .append(stageAdvice.triggerReason());
+            String currentGuide = properties.guideForStage(currentStage);
+            if (!currentGuide.isBlank()) {
+                sb.append("\n原阶段参考：").append(currentGuide);
+            }
+            String nextGuide = properties.guideForStage(nextStage);
+            if (!nextGuide.isBlank()) {
+                sb.append("\n目标阶段要做的事：").append(nextGuide);
+            }
+        } else {
+            String currentStage = extractStageCode(topic, "STAGE_KEEP:");
+            sb.append("阶段动作：保持当前阶段（")
+                    .append(currentStage.isBlank() ? topic : currentStage)
+                    .append("）\n阶段节奏提示：")
+                    .append(stageAdvice.material());
+            String currentGuide = properties.guideForStage(currentStage);
+            if (!currentGuide.isBlank()) {
+                sb.append("\n当前阶段要做的事：").append(currentGuide);
+            }
+            if (!stageIsWinner) {
+                sb.append("\n（说明：本轮无需切换阶段，请在保持本阶段目标的前提下回应观众。）");
+            }
+        }
+    }
+
+    private static LiveAdvice findAdviceBySource(SelectedAdvice advice, AdviceSource source) {
+        if (advice.winner().source() == source) {
+            return advice.winner();
+        }
+        for (LiveAdvice dropped : advice.dropped()) {
+            if (dropped.source() == source) {
+                return dropped;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isStageSwitch(LiveAdvice stageAdvice) {
+        return stageAdvice.topic().startsWith("STAGE_SWITCH:");
+    }
+
+    private static String extractStageCode(String topic, String prefix) {
+        if (topic == null || !topic.startsWith(prefix)) {
+            return "";
+        }
+        return topic.substring(prefix.length()).trim();
+    }
+
+    private static String extractFromStage(String material) {
+        if (material == null) {
+            return "";
+        }
+        int start = material.indexOf('从');
+        int end = material.indexOf("切换至");
+        if (start >= 0 && end > start + 1) {
+            return material.substring(start + 1, end).trim();
+        }
+        return "";
+    }
+
+    private boolean isDashScopeEndpoint() {
+        String provider = properties.getProvider();
+        if (provider != null && provider.trim().equalsIgnoreCase("dashscope")) {
+            return true;
+        }
+        String baseUrl = properties.getBaseUrl();
+        return baseUrl != null && baseUrl.toLowerCase(Locale.ROOT).contains("dashscope");
+    }
+
+    private DraftPrompt invokeModel(
+            String model,
+            LiveAdvice winner,
+            String userPrompt,
+            long timeoutMs,
+            boolean disableReasoning) {
+        Map<String, Object> body = buildRequestBody(model, userPrompt, disableReasoning);
 
         String requestJson;
         try {
@@ -208,7 +349,8 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
         if (statusCode == 400
                 && disableReasoning
                 && rawResponse != null
-                && rawResponse.toLowerCase(java.util.Locale.ROOT).contains("reasoning")) {
+                && (rawResponse.toLowerCase(Locale.ROOT).contains("reasoning")
+                        || rawResponse.toLowerCase(Locale.ROOT).contains("enable_thinking"))) {
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
             long remainingMs = effectiveTimeoutMs - elapsedMs;
             if (remainingMs > 100L) {
