@@ -177,8 +177,17 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
             appendStageContext(sb, stageAdvice, winner.source() == AdviceSource.STAGE_ENGINE);
         }
 
+        boolean stageWinnerIsSwitch =
+                stageAdvice != null
+                        && winner.source() == AdviceSource.STAGE_ENGINE
+                        && isStageSwitch(stageAdvice);
+
         if (winner.source() == AdviceSource.STAGE_ENGINE && sellingAdvice != null) {
-            sb.append("\n\n【同步存在的观众热点提问与商品卖点（请先回应再切段）】\n")
+            String heading =
+                    stageWinnerIsSwitch
+                            ? "\n\n【同步存在的观众热点提问与商品卖点（请先回应再切段）】\n"
+                            : "\n\n【同步存在的观众热点提问与商品卖点（请在保持当前阶段时一并回应）】\n";
+            sb.append(heading)
                     .append("卖点主题：")
                     .append(sellingAdvice.topic())
                     .append("\n观众触发原因：")
@@ -188,8 +197,10 @@ public class OpenRouterPromptGenerator implements PromptGenerator {
         }
 
         sb.append("\n\n【生成执行要求】\n");
-        if (winner.source() == AdviceSource.STAGE_ENGINE && sellingAdvice != null) {
-            sb.append("当前需要切换或推进直播阶段，且观众正在关注上述热点问题。请先用商品真实卖点把热点问题回应到位，再自然过渡到目标阶段。");
+        if (stageWinnerIsSwitch && sellingAdvice != null) {
+            sb.append("当前需要切换直播阶段，且观众正在关注上述热点问题。请先用商品真实卖点把热点问题回应到位，再自然过渡到目标阶段。");
+        } else if (winner.source() == AdviceSource.STAGE_ENGINE && sellingAdvice != null) {
+            sb.append("当前保持所在直播阶段不变，请结合上述当前阶段目标与节奏提示，一并用商品真实卖点回应观众的热点问题。");
         } else if (winner.source() == AdviceSource.SELLING_POINT && stageAdvice != null) {
             if (isStageSwitch(stageAdvice)) {
                 sb.append("以回应当前商品卖点热点为主，同时可轻带出即将切换阶段的预告，做到节奏连贯。");

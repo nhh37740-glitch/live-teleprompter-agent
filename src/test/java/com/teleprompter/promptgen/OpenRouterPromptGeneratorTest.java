@@ -116,4 +116,37 @@ class OpenRouterPromptGeneratorTest {
         assertTrue(prompt.contains("自定义产品讲解目标：拆解成分与实测对比"));
         assertTrue(prompt.contains("紧密结合上述“当前阶段目标”"));
     }
+
+    @Test
+    void stageKeepWinnerWithDroppedSellingPointShouldNotRequestStageTransition() {
+        PromptGenProperties props = new PromptGenProperties();
+        OpenRouterPromptGenerator generator =
+                new OpenRouterPromptGenerator(props, new ObjectMapper());
+
+        LiveAdvice stageKeepWinner =
+                new LiveAdvice(
+                        AdviceSource.STAGE_ENGINE,
+                        Priority.HIGH,
+                        new PriorityScore(82),
+                        "STAGE_KEEP:PRODUCT_PITCH",
+                        "在线人气较高但点击率下滑，请立即抛互动话题与福利钩子引导观众停留点击",
+                        "保持当前阶段：PRODUCT_PITCH");
+        LiveAdvice sellingDropped =
+                new LiveAdvice(
+                        AdviceSource.SELLING_POINT,
+                        Priority.MEDIUM,
+                        new PriorityScore(78),
+                        "控油修护精华液-控油",
+                        "核心成分与配置：水杨酸、烟酰胺",
+                        "弹幕关注商品卖点提问：油皮能用吗？");
+
+        String prompt =
+                generator.buildUserPrompt(
+                        new SelectedAdvice(stageKeepWinner, List.of(sellingDropped), "互动拉停留分更高"));
+
+        assertTrue(prompt.contains("请在保持当前阶段时一并回应"));
+        assertTrue(prompt.contains("当前保持所在直播阶段不变"));
+        assertFalse(prompt.contains("请先回应再切段"));
+        assertFalse(prompt.contains("自然过渡到目标阶段"));
+    }
 }
