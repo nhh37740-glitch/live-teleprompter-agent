@@ -1,7 +1,9 @@
 package com.teleprompter.sellingpoint;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -35,9 +37,18 @@ public class EmbeddingSemanticMatcher {
     }
 
     public Optional<BatchSemanticHit> matchFirst(Product product, List<String> questionTexts) {
+        Map<Integer, SemanticHit> matches = matchAll(product, questionTexts);
+        if (matches.isEmpty()) {
+            return Optional.empty();
+        }
+        Map.Entry<Integer, SemanticHit> first = matches.entrySet().iterator().next();
+        return Optional.of(new BatchSemanticHit(first.getKey(), first.getValue()));
+    }
+
+    public Map<Integer, SemanticHit> matchAll(Product product, List<String> questionTexts) {
         Objects.requireNonNull(product, "product must not be null");
         if (questionTexts == null || questionTexts.isEmpty() || !isEnabled()) {
-            return Optional.empty();
+            return Map.of();
         }
         List<IndexedQuestion> validQuestions = new ArrayList<>();
         for (int i = 0; i < questionTexts.size(); i++) {
@@ -47,11 +58,11 @@ public class EmbeddingSemanticMatcher {
             }
         }
         if (validQuestions.isEmpty()) {
-            return Optional.empty();
+            return Map.of();
         }
         List<KnowledgePassage> passages = buildPassages(product);
         if (passages.isEmpty()) {
-            return Optional.empty();
+            return Map.of();
         }
         try {
             List<String> inputs = new ArrayList<>(validQuestions.size() + passages.size());
@@ -63,8 +74,9 @@ public class EmbeddingSemanticMatcher {
             }
             List<double[]> vectors = embeddingClient.embed(inputs);
             if (vectors.size() != inputs.size()) {
-                return Optional.empty();
+                return Map.of();
             }
+            Map<Integer, SemanticHit> hits = new LinkedHashMap<>();
             int passageOffset = validQuestions.size();
             for (int qi = 0; qi < validQuestions.size(); qi++) {
                 IndexedQuestion question = validQuestions.get(qi);
@@ -86,22 +98,19 @@ public class EmbeddingSemanticMatcher {
                             question.text(),
                             String.format(java.util.Locale.ROOT, "%.4f", bestSimilarity),
                             bestPassage.label());
-                    return Optional.of(
-                            new BatchSemanticHit(
-                                    question.originalIndex(),
-                                    new SemanticHit(
-                                            bestPassage.label(),
-                                            bestPassage.text(),
-                                            bestSimilarity)));
+                    hits.put(
+                            question.originalIndex(),
+                            new SemanticHit(
+                                    bestPassage.label(), bestPassage.text(), bestSimilarity));
                 }
             }
-            return Optional.empty();
+            return hits;
         } catch (RuntimeException ex) {
             log.warn(
                     "Semantic selling-point matching failed for skuId={}; skipping fallback: {}",
                     product.skuId().value(),
                     ex.getMessage());
-            return Optional.empty();
+            return Map.of();
         }
     }
 

@@ -4,11 +4,14 @@ import com.teleprompter.interaction.HotQuestion;
 import com.teleprompter.interaction.InteractionResult;
 import com.teleprompter.interaction.QuestionSignal;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -66,104 +69,172 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
 
     @Override
     public SellingPointMatch match(Product product, InteractionResult interaction) {
+        List<SellingPoint> top = matchTop(product, interaction, 1);
+        if (top.isEmpty()) {
+            return new NoSellingPointMatch("未命中当前商品卖点提问或价格异议");
+        }
+        return new MatchedSellingPoint(top.getFirst());
+    }
+
+    @Override
+    public List<SellingPoint> matchTop(
+            Product product, InteractionResult interaction, int maxResults) {
         Objects.requireNonNull(product, "product must not be null");
         Objects.requireNonNull(interaction, "interaction must not be null");
+        int targetLimit = Math.max(1, Math.min(maxResults, properties.getMaxMatchedPoints()));
 
-        List<CandidateQuestion> candidates = extractCandidates(interaction.questionSignal());
+        List<CandidateQuestion> candidates =
+                extractCandidates(
+                        interaction.questionSignal(), properties.getMaxEvaluatedQuestions());
+        Map<String, BenefitGroup> grouped = new LinkedHashMap<>();
+        List<CandidateQuestion> unmatchedForSemantic = new ArrayList<>();
+
         for (CandidateQuestion candidate : candidates) {
             String matchedBenefit = findMatchedBenefit(product, candidate.question().text());
             if (matchedBenefit != null) {
-                int score =
-                        candidate.spam()
-                                ? properties.getSpamBaseScore()
-                                : properties.getNormalQuestionScore();
-                String feature =
-                        buildFeatureWithHighlights(
-                                product, candidate.question().text(), matchedBenefit);
-                String topic = product.name() + "-" + matchedBenefit;
-                String triggerReason =
-                        truncate(
-                                (candidate.spam() ? "弹幕高频刷屏提问：" : "弹幕关注商品卖点提问：")
-                                        + candidate.question().text(),
-                                200);
-                return new MatchedSellingPoint(
-                        new SellingPoint(
-                                topic,
-                                feature,
-                                matchedBenefit,
-                                triggerReason,
-                                new MatchScore(score)));
+                BenefitGroup group = grouped.computeIfAbsent(matchedBenefit, BenefitGroup::new);
+                group.addRuleHit(candidate, properties.getMaxQuestionsPerPoint());
+            } else {
+                unmatchedForSemantic.add(candidate);
             }
         }
 
-        if (semanticMatcher != null && semanticMatcher.isEnabled() && !candidates.isEmpty()) {
-            List<String> questionTexts = candidates.stream().map(c -> c.question().text()).toList();
-            Optional<EmbeddingSemanticMatcher.BatchSemanticHit> batchHitOpt =
-                    semanticMatcher.matchFirst(product, questionTexts);
-            if (batchHitOpt.isPresent()) {
-                EmbeddingSemanticMatcher.BatchSemanticHit batchHit = batchHitOpt.get();
-                CandidateQuestion candidate = candidates.get(batchHit.candidateIndex());
-                EmbeddingSemanticMatcher.SemanticHit hit = batchHit.hit();
-                int score =
-                        candidate.spam()
-                                ? properties.getSpamBaseScore()
-                                : properties.getNormalQuestionScore();
-                String feature = hit.matchedPassage() + "；" + buildFeatureSummary(product);
-                String topic = product.name() + "-" + hit.benefit();
-                String triggerReason =
-                        truncate(
-                                String.format(
-                                        Locale.ROOT,
-                                        "语义匹配商品卖点(相似度%.2f)：%s",
-                                        hit.similarity(),
-                                        candidate.question().text()),
-                                200);
-                return new MatchedSellingPoint(
-                        new SellingPoint(
-                                topic,
-                                feature,
-                                hit.benefit(),
-                                triggerReason,
-                                new MatchScore(score)));
+        if (!unmatchedForSemantic.isEmpty()
+                && semanticMatcher != null
+                && semanticMatcher.isEnabled()
+                && (maxResults > 1 || grouped.isEmpty())) {
+            List<String> questionTexts =
+                    unmatchedForSemantic.stream().map(c -> c.question().text()).toList();
+            Map<Integer, EmbeddingSemanticMatcher.SemanticHit> semanticHits =
+                    semanticMatcher.matchAll(product, questionTexts);
+            for (Map.Entry<Integer, EmbeddingSemanticMatcher.SemanticHit> entry :
+                    semanticHits.entrySet()) {
+                int idx = entry.getKey();
+                if (idx < 0 || idx >= unmatchedForSemantic.size()) {
+                    continue;
+                }
+                CandidateQuestion candidate = unmatchedForSemantic.get(idx);
+                EmbeddingSemanticMatcher.SemanticHit hit = entry.getValue();
+                BenefitGroup group = grouped.computeIfAbsent(hit.benefit(), BenefitGroup::new);
+                group.addSemanticHit(candidate, hit, properties.getMaxQuestionsPerPoint());
             }
         }
 
-        for (String negative : interaction.negativeComments()) {
-            if (containsAny(negative, PRICE_KEYWORDS)) {
-                String feature =
-                        product.name()
-                                + "（"
-                                + product.spec()
-                                + "，"
-                                + product.price().amount()
-                                + "元，"
-                                + buildFeatureWithHighlights(product, negative, "高性价比")
-                                + "）";
-                return new MatchedSellingPoint(
-                        new SellingPoint(
-                                product.name() + "-性价比回应",
-                                feature,
-                                "高性价比",
-                                truncate("观众反馈价格偏高：" + negative, 200),
-                                new MatchScore(properties.getNegativePriceScore())));
+        List<BenefitGroup> rankedGroups =
+                grouped.values().stream()
+                        .sorted(
+                                Comparator.comparingInt(
+                                                (BenefitGroup g) -> groupScore(g, properties))
+                                        .reversed()
+                                        .thenComparing(
+                                                Comparator.comparingInt(
+                                                                BenefitGroup::totalMentions)
+                                                        .reversed())
+                                        .thenComparing(
+                                                Comparator.comparingDouble(
+                                                                BenefitGroup::maxSimilarity)
+                                                        .reversed()))
+                        .toList();
+
+        List<SellingPoint> results = new ArrayList<>(targetLimit);
+        for (BenefitGroup group : rankedGroups) {
+            if (results.size() >= targetLimit) {
+                break;
             }
+            results.add(buildSellingPoint(product, group));
         }
 
-        return new NoSellingPointMatch("未命中当前商品卖点提问或价格异议");
+        if (results.size() < targetLimit && !grouped.containsKey("高性价比")) {
+            SellingPoint pricePoint = matchPriceObjection(product, interaction.negativeComments());
+            if (pricePoint != null) {
+                results.add(pricePoint);
+            }
+        }
+        return List.copyOf(results);
     }
 
-    private static List<CandidateQuestion> extractCandidates(QuestionSignal signal) {
+    private SellingPoint buildSellingPoint(Product product, BenefitGroup group) {
+        int score = groupScore(group, properties);
+        String topic = product.name() + "-" + group.benefit();
+        String feature = buildGroupFeature(product, group);
+        String joinedQuestions = String.join(" / ", group.questions());
+        String prefix;
+        if (group.hasSemanticOnly()) {
+            prefix = String.format(Locale.ROOT, "语义匹配商品卖点(相似度%.2f)：", group.maxSimilarity());
+        } else if (group.hasSpamTrigger()) {
+            prefix = "弹幕高频刷屏提问：";
+        } else {
+            prefix = "弹幕关注商品卖点提问：";
+        }
+        String triggerReason = truncate(prefix + joinedQuestions, 200);
+        return new SellingPoint(
+                topic, feature, group.benefit(), triggerReason, new MatchScore(score));
+    }
+
+    private SellingPoint matchPriceObjection(Product product, List<String> negativeComments) {
+        List<String> matchedNegatives = new ArrayList<>();
+        for (String negative : negativeComments) {
+            if (containsAny(negative, PRICE_KEYWORDS)) {
+                if (!matchedNegatives.contains(negative)) {
+                    matchedNegatives.add(negative);
+                }
+                if (matchedNegatives.size() >= properties.getMaxQuestionsPerPoint()) {
+                    break;
+                }
+            }
+        }
+        if (matchedNegatives.isEmpty()) {
+            return null;
+        }
+        String feature =
+                product.name()
+                        + "（"
+                        + product.spec()
+                        + "，"
+                        + product.price().amount()
+                        + "元，"
+                        + buildFeatureWithHighlights(product, matchedNegatives, "高性价比")
+                        + "）";
+        return new SellingPoint(
+                product.name() + "-性价比回应",
+                feature,
+                "高性价比",
+                truncate("观众反馈价格偏高：" + String.join(" / ", matchedNegatives), 200),
+                new MatchScore(properties.getNegativePriceScore()));
+    }
+
+    private static int groupScore(BenefitGroup group, SellingPointProperties properties) {
+        return group.hasSpamTrigger()
+                ? properties.getSpamBaseScore()
+                : properties.getNormalQuestionScore();
+    }
+
+    private static String buildGroupFeature(Product product, BenefitGroup group) {
+        if (!group.semanticPassages().isEmpty()) {
+            return String.join("；", group.semanticPassages()) + "；" + buildFeatureSummary(product);
+        }
+        return buildFeatureWithHighlights(product, group.questions(), group.benefit());
+    }
+
+    private static List<CandidateQuestion> extractCandidates(
+            QuestionSignal signal, int maxEvaluated) {
         List<CandidateQuestion> candidates = new ArrayList<>();
         switch (signal) {
             case QuestionSignal.None() -> {}
             case QuestionSignal.Normal(List<HotQuestion> questions) -> {
                 for (HotQuestion question : questions) {
+                    if (candidates.size() >= maxEvaluated) {
+                        break;
+                    }
                     candidates.add(new CandidateQuestion(question, false));
                 }
             }
             case QuestionSignal.Spam(HotQuestion trigger, List<HotQuestion> others) -> {
                 candidates.add(new CandidateQuestion(trigger, true));
                 for (HotQuestion other : others) {
+                    if (candidates.size() >= maxEvaluated) {
+                        break;
+                    }
                     candidates.add(new CandidateQuestion(other, false));
                 }
             }
@@ -229,7 +300,7 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
     }
 
     private static String buildFeatureWithHighlights(
-            Product product, String questionText, String matchedBenefit) {
+            Product product, List<String> questions, String matchedBenefit) {
         String base = buildFeatureSummary(product);
         List<String> highlights = product.highlights();
         if (highlights.isEmpty()) {
@@ -237,7 +308,7 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
         }
         List<String> prioritized = new ArrayList<>();
         for (String highlight : highlights) {
-            if (highlightMatchesContext(highlight, questionText, matchedBenefit)) {
+            if (highlightMatchesAnyContext(highlight, questions, matchedBenefit)) {
                 prioritized.add(highlight);
                 if (prioritized.size() == 2) {
                     break;
@@ -255,16 +326,19 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
         return base + "；详细卖点：" + String.join("；", prioritized);
     }
 
-    private static boolean highlightMatchesContext(
-            String highlight, String questionText, String matchedBenefit) {
+    private static boolean highlightMatchesAnyContext(
+            String highlight, List<String> questions, String matchedBenefit) {
         if (matchedBenefit != null
                 && !matchedBenefit.isBlank()
                 && highlight.contains(matchedBenefit)) {
             return true;
         }
-        return questionText != null
-                && !questionText.isBlank()
-                && hasTwoCharOverlap(questionText, highlight);
+        for (String q : questions) {
+            if (q != null && !q.isBlank() && hasTwoCharOverlap(q, highlight)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean containsAny(String text, List<String> keywords) {
@@ -284,4 +358,76 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
     }
 
     private record CandidateQuestion(HotQuestion question, boolean spam) {}
+
+    private static final class BenefitGroup {
+
+        private final String benefit;
+        private final List<String> questions = new ArrayList<>();
+        private final Set<String> semanticPassages = new LinkedHashSet<>();
+        private int totalMentions;
+        private boolean hasSpamTrigger;
+        private boolean hasRuleHit;
+        private double maxSimilarity;
+
+        private BenefitGroup(String benefit) {
+            this.benefit = benefit;
+        }
+
+        private void addRuleHit(CandidateQuestion candidate, int maxQuestions) {
+            hasRuleHit = true;
+            recordQuestion(candidate, maxQuestions);
+        }
+
+        private void addSemanticHit(
+                CandidateQuestion candidate,
+                EmbeddingSemanticMatcher.SemanticHit hit,
+                int maxQuestions) {
+            recordQuestion(candidate, maxQuestions);
+            if (semanticPassages.size() < 2 && hit.matchedPassage() != null) {
+                semanticPassages.add(hit.matchedPassage());
+            }
+            if (hit.similarity() > maxSimilarity) {
+                maxSimilarity = hit.similarity();
+            }
+        }
+
+        private void recordQuestion(CandidateQuestion candidate, int maxQuestions) {
+            totalMentions += candidate.question().count();
+            if (candidate.spam()) {
+                hasSpamTrigger = true;
+            }
+            String text = candidate.question().text();
+            if (!questions.contains(text) && questions.size() < maxQuestions) {
+                questions.add(text);
+            }
+        }
+
+        private String benefit() {
+            return benefit;
+        }
+
+        private List<String> questions() {
+            return questions;
+        }
+
+        private Set<String> semanticPassages() {
+            return semanticPassages;
+        }
+
+        private int totalMentions() {
+            return totalMentions;
+        }
+
+        private boolean hasSpamTrigger() {
+            return hasSpamTrigger;
+        }
+
+        private boolean hasSemanticOnly() {
+            return !hasRuleHit && !semanticPassages.isEmpty();
+        }
+
+        private double maxSimilarity() {
+            return maxSimilarity;
+        }
+    }
 }
