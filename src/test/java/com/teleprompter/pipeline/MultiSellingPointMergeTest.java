@@ -49,8 +49,9 @@ class MultiSellingPointMergeTest {
         assertEquals(92, merged.score().value());
         assertTrue(merged.topic().contains("蓝牙5.4芯片"));
         assertTrue(merged.topic().contains("单耳续航9小时"));
-        assertTrue(merged.material().contains("共2个未冷却卖点"));
-        assertTrue(merged.material().contains("苹果安卓都通用吗？"));
-        assertTrue(merged.material().contains("充一次电能听多久？"));
+        assertTrue(merged.material().contains("苹果iOS和安卓Android全兼容"));
+        assertTrue(merged.material().contains("总续航36小时"));
+        assertTrue(merged.triggerReason().contains("苹果安卓都通用吗？"));
+        assertTrue(merged.triggerReason().contains("充一次电能听多久？"));
     }
 }

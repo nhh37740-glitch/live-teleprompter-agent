@@ -143,53 +143,57 @@ public class DecisionCompliancePipelineNode {
         }
 
         List<String> acquiredCooldownKeys = new ArrayList<>();
-        if (selected.winner().source() == AdviceSource.SELLING_POINT) {
-            List<AdviceOutPayload.AdviceCandidate> acquiredCandidates = new ArrayList<>();
-            for (AdviceOutPayload.AdviceCandidate candidate : uncooledSellingCandidates) {
-                String key = RedisKeys.cooldown(eventId.roomId(), candidate.cooldownKey());
-                Boolean acquired = redisTemplate.opsForValue().setIfAbsent(key, "1", COOLDOWN_TTL);
-                if (Boolean.TRUE.equals(acquired)) {
-                    acquiredCooldownKeys.add(key);
-                    acquiredCandidates.add(candidate);
-                }
-            }
-            if (acquiredCandidates.isEmpty()) {
-                redisTemplate.delete(joinKey);
-                log.debug(
-                        "All selling-point candidates active in cooldown for roomId={}, eventId={}",
-                        eventId.roomId(),
-                        eventId.eventId());
-                return;
-            }
-            if (acquiredCandidates.size() < uncooledSellingCandidates.size()) {
-                LiveAdvice refreshedWinner = mergeSellingPointCandidates(acquiredCandidates);
-                selected =
-                        new SelectedAdvice(
-                                refreshedWinner, selected.dropped(), selected.arbitrationReason());
-            }
-        } else {
-            AdviceOutPayload winnerPayload = joinedPayloads.get(selected.winner().source());
-            if (winnerPayload == null || winnerPayload.cooldownKey() == null) {
-                throw new IllegalStateException(
-                        "Missing deterministic cooldownKey for winner source: "
-                                + selected.winner().source());
-            }
-            String key = RedisKeys.cooldown(eventId.roomId(), winnerPayload.cooldownKey());
-            Boolean acquired = redisTemplate.opsForValue().setIfAbsent(key, "1", COOLDOWN_TTL);
-            if (!Boolean.TRUE.equals(acquired)) {
-                redisTemplate.delete(joinKey);
-                log.debug(
-                        "Cooldown active for roomId={}, cooldownKey={}",
-                        eventId.roomId(),
-                        winnerPayload.cooldownKey());
-                return;
-            }
-            acquiredCooldownKeys.add(key);
-        }
-
-        Long previousSeq = readLatestSeq(eventId.roomId());
+        Long previousSeq = null;
         boolean updatedSeq = false;
         try {
+            if (selected.winner().source() == AdviceSource.SELLING_POINT) {
+                List<AdviceOutPayload.AdviceCandidate> acquiredCandidates = new ArrayList<>();
+                for (AdviceOutPayload.AdviceCandidate candidate : uncooledSellingCandidates) {
+                    String key = RedisKeys.cooldown(eventId.roomId(), candidate.cooldownKey());
+                    Boolean acquired =
+                            redisTemplate.opsForValue().setIfAbsent(key, "1", COOLDOWN_TTL);
+                    if (Boolean.TRUE.equals(acquired)) {
+                        acquiredCooldownKeys.add(key);
+                        acquiredCandidates.add(candidate);
+                    }
+                }
+                if (acquiredCandidates.isEmpty()) {
+                    redisTemplate.delete(joinKey);
+                    log.debug(
+                            "All selling-point candidates active in cooldown for roomId={}, eventId={}",
+                            eventId.roomId(),
+                            eventId.eventId());
+                    return;
+                }
+                if (acquiredCandidates.size() < uncooledSellingCandidates.size()) {
+                    LiveAdvice refreshedWinner = mergeSellingPointCandidates(acquiredCandidates);
+                    selected =
+                            new SelectedAdvice(
+                                    refreshedWinner,
+                                    selected.dropped(),
+                                    selected.arbitrationReason());
+                }
+            } else {
+                AdviceOutPayload winnerPayload = joinedPayloads.get(selected.winner().source());
+                if (winnerPayload == null || winnerPayload.cooldownKey() == null) {
+                    throw new IllegalStateException(
+                            "Missing deterministic cooldownKey for winner source: "
+                                    + selected.winner().source());
+                }
+                String key = RedisKeys.cooldown(eventId.roomId(), winnerPayload.cooldownKey());
+                Boolean acquired = redisTemplate.opsForValue().setIfAbsent(key, "1", COOLDOWN_TTL);
+                if (!Boolean.TRUE.equals(acquired)) {
+                    redisTemplate.delete(joinKey);
+                    log.debug(
+                            "Cooldown active for roomId={}, cooldownKey={}",
+                            eventId.roomId(),
+                            winnerPayload.cooldownKey());
+                    return;
+                }
+                acquiredCooldownKeys.add(key);
+            }
+
+            previousSeq = readLatestSeq(eventId.roomId());
             long llmStartNanos = System.nanoTime();
             long llmElapsedNanos;
             boolean llmFallback = false;
@@ -351,13 +355,9 @@ public class DecisionCompliancePipelineNode {
         Priority highestPriority = primary.priority();
         List<String> topics = new ArrayList<>(candidates.size());
         List<String> triggers = new ArrayList<>(candidates.size());
-        StringBuilder materialBuilder = new StringBuilder();
-        materialBuilder
-                .append("【多卖点合并回应（共")
-                .append(candidates.size())
-                .append("个未冷却卖点，请融合成一段自然流畅的话术）】");
-        for (int i = 0; i < candidates.size(); i++) {
-            LiveAdvice item = candidates.get(i).advice();
+        List<String> materialSegments = new ArrayList<>(candidates.size());
+        for (AdviceOutPayload.AdviceCandidate candidate : candidates) {
+            LiveAdvice item = candidate.advice();
             if (item.score().value() > maxScore) {
                 maxScore = item.score().value();
             }
@@ -366,24 +366,17 @@ public class DecisionCompliancePipelineNode {
             }
             topics.add(item.topic());
             triggers.add(item.triggerReason());
-            materialBuilder
-                    .append("\n")
-                    .append(i + 1)
-                    .append(") 卖点主题：")
-                    .append(item.topic())
-                    .append(" | 观众提问：")
-                    .append(item.triggerReason())
-                    .append(" | 真实素材：")
-                    .append(item.material());
+            materialSegments.add(item.topic() + "（" + item.material() + "）");
         }
         String mergedTopic = truncate(String.join(" / ", topics), 160);
         String mergedTrigger = truncate(String.join("；", triggers), 200);
+        String mergedMaterial = String.join("；", materialSegments);
         return new LiveAdvice(
                 AdviceSource.SELLING_POINT,
                 highestPriority,
                 new PriorityScore(maxScore),
                 mergedTopic,
-                materialBuilder.toString(),
+                mergedMaterial,
                 mergedTrigger);
     }
 

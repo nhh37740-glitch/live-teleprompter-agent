@@ -127,8 +127,7 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
                                                 (BenefitGroup g) -> groupScore(g, properties))
                                         .reversed()
                                         .thenComparing(
-                                                Comparator.comparingInt(
-                                                                BenefitGroup::totalMentions)
+                                                Comparator.comparingInt(BenefitGroup::totalMentions)
                                                         .reversed())
                                         .thenComparing(
                                                 Comparator.comparingDouble(

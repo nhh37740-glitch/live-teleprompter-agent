@@ -105,8 +105,7 @@ public class SellingPointPipelineNode {
 
     private AdviceOutPayload toAdviceOut(Product product, List<SellingPoint> points) {
         if (points == null || points.isEmpty()) {
-            return AdviceOutPayload.noAdvice(
-                    AdviceSource.SELLING_POINT, "未命中当前商品卖点提问或价格异议");
+            return AdviceOutPayload.noAdvice(AdviceSource.SELLING_POINT, "未命中当前商品卖点提问或价格异议");
         }
         List<AdviceOutPayload.AdviceCandidate> candidates =
                 points.stream().map(point -> toCandidate(product, point)).toList();
