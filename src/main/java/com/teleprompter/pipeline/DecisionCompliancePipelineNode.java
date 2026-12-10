@@ -1,6 +1,7 @@
 package com.teleprompter.pipeline;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.teleprompter.compliance.BannedWordProvider;
 import com.teleprompter.compliance.ComplianceGuard;
 import com.teleprompter.compliance.ComplianceResult;
 import com.teleprompter.compliance.PassedCompliance;
@@ -22,12 +23,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -47,6 +50,7 @@ public class DecisionCompliancePipelineNode {
     private final DecisionHub decisionHub;
     private final PromptGenerator promptGenerator;
     private final ComplianceGuard complianceGuard;
+    private final BannedWordProvider bannedWordProvider;
     private final PromptHistoryRepository promptHistoryRepository;
     private final KafkaEventPublisher publisher;
     private final EnvelopeJsonCodec codec;
@@ -58,6 +62,7 @@ public class DecisionCompliancePipelineNode {
             DecisionHub decisionHub,
             PromptGenerator promptGenerator,
             ComplianceGuard complianceGuard,
+            ObjectProvider<BannedWordProvider> bannedWordProvider,
             PromptHistoryRepository promptHistoryRepository,
             KafkaEventPublisher publisher,
             EnvelopeJsonCodec codec,
@@ -70,6 +75,8 @@ public class DecisionCompliancePipelineNode {
                 Objects.requireNonNull(promptGenerator, "promptGenerator must not be null");
         this.complianceGuard =
                 Objects.requireNonNull(complianceGuard, "complianceGuard must not be null");
+        this.bannedWordProvider =
+                bannedWordProvider == null ? null : bannedWordProvider.getIfAvailable();
         this.promptHistoryRepository =
                 Objects.requireNonNull(
                         promptHistoryRepository, "promptHistoryRepository must not be null");
@@ -143,6 +150,7 @@ public class DecisionCompliancePipelineNode {
         }
 
         List<String> acquiredCooldownKeys = new ArrayList<>();
+        List<AdviceOutPayload.AdviceCandidate> activeSellingCandidates = uncooledSellingCandidates;
         Long previousSeq = null;
         boolean updatedSeq = false;
         try {
@@ -165,6 +173,7 @@ public class DecisionCompliancePipelineNode {
                             eventId.eventId());
                     return;
                 }
+                activeSellingCandidates = acquiredCandidates;
                 if (acquiredCandidates.size() < uncooledSellingCandidates.size()) {
                     LiveAdvice refreshedWinner = mergeSellingPointCandidates(acquiredCandidates);
                     selected =
@@ -270,6 +279,10 @@ public class DecisionCompliancePipelineNode {
                             hitBannedWords);
             promptHistoryRepository.save(historyRecord);
 
+            Map<String, String> complianceReplacements =
+                    resolveComplianceReplacements(hitBannedWords);
+            List<String> matchedSellingPoints = extractSellingPointLabels(activeSellingCandidates);
+
             PromptOutPayload outPayload =
                     new PromptOutPayload(
                             eventId.roomId(),
@@ -281,7 +294,11 @@ public class DecisionCompliancePipelineNode {
                             draft.triggerReason(),
                             complianceStatus,
                             hitBannedWords,
-                            Instant.now());
+                            Instant.now(),
+                            draft.suggestedScript(),
+                            complianceReplacements,
+                            matchedSellingPoints,
+                            selected.winner().source().name());
             EventEnvelope<PromptOutPayload> outEnvelope = envelope.withPayload(outPayload);
             publisher.publish(KafkaTopics.LIVE_PROMPT_OUT, outEnvelope);
             redisTemplate.delete(joinKey);
@@ -378,6 +395,58 @@ public class DecisionCompliancePipelineNode {
                 mergedTopic,
                 mergedMaterial,
                 mergedTrigger);
+    }
+
+    private Map<String, String> resolveComplianceReplacements(List<String> hitBannedWords) {
+        if (hitBannedWords == null || hitBannedWords.isEmpty() || bannedWordProvider == null) {
+            return Map.of();
+        }
+        Map<String, String> dictionary = bannedWordProvider.getBannedWords();
+        if (dictionary == null || dictionary.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> replacements = new LinkedHashMap<>();
+        for (String hit : hitBannedWords) {
+            String replacement = dictionary.get(hit);
+            if (replacement == null) {
+                for (Map.Entry<String, String> entry : dictionary.entrySet()) {
+                    if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(hit)) {
+                        replacement = entry.getValue();
+                        break;
+                    }
+                }
+            }
+            if (replacement != null) {
+                replacements.put(hit, replacement);
+            }
+        }
+        return replacements;
+    }
+
+    private static List<String> extractSellingPointLabels(
+            List<AdviceOutPayload.AdviceCandidate> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            return List.of();
+        }
+        List<String> labels = new ArrayList<>(candidates.size());
+        for (AdviceOutPayload.AdviceCandidate candidate : candidates) {
+            String key = candidate.cooldownKey();
+            String label = null;
+            int firstColon = key.indexOf(':');
+            if (firstColon >= 0) {
+                int secondColon = key.indexOf(':', firstColon + 1);
+                if (secondColon >= 0 && secondColon + 1 < key.length()) {
+                    label = key.substring(secondColon + 1).trim();
+                }
+            }
+            if (label == null || label.isBlank()) {
+                label = candidate.advice().topic();
+            }
+            if (!labels.contains(label)) {
+                labels.add(label);
+            }
+        }
+        return labels;
     }
 
     private static int priorityRank(Priority priority) {
