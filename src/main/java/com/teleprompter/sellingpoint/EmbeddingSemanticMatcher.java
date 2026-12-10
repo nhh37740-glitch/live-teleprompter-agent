@@ -70,7 +70,7 @@ public class EmbeddingSemanticMatcher {
                 inputs.add(q.text());
             }
             for (KnowledgePassage passage : passages) {
-                inputs.add(passage.text());
+                inputs.add(passage.embeddingText());
             }
             List<double[]> vectors = embeddingClient.embed(inputs);
             if (vectors.size() != inputs.size()) {
@@ -120,7 +120,8 @@ public class EmbeddingSemanticMatcher {
             for (int i = 0; i < product.highlights().size(); i++) {
                 String highlight = product.highlights().get(i);
                 String label = deriveDeterministicLabel(highlight, i);
-                passages.add(new KnowledgePassage(label, highlight));
+                String embeddingText = buildEmbeddingText(product.name(), highlight);
+                passages.add(new KnowledgePassage(label, highlight, embeddingText));
             }
             return passages;
         }
@@ -129,11 +130,17 @@ public class EmbeddingSemanticMatcher {
                         ? product.spec()
                         : String.join("、", product.ingredients());
         for (String benefit : product.benefits()) {
-            passages.add(
-                    new KnowledgePassage(
-                            benefit, product.name() + "，" + benefit + "，" + ingredientSummary));
+            String fallbackPassage = product.name() + "，" + benefit + "，" + ingredientSummary;
+            passages.add(new KnowledgePassage(benefit, fallbackPassage, fallbackPassage));
         }
         return passages;
+    }
+
+    private static String buildEmbeddingText(String productName, String highlight) {
+        if (highlight.startsWith(productName)) {
+            return highlight;
+        }
+        return productName + "：" + highlight;
     }
 
     static String deriveDeterministicLabel(String highlight, int index) {
@@ -174,7 +181,7 @@ public class EmbeddingSemanticMatcher {
 
     private record IndexedQuestion(int originalIndex, String text) {}
 
-    private record KnowledgePassage(String label, String text) {}
+    private record KnowledgePassage(String label, String text, String embeddingText) {}
 
     public record SemanticHit(String benefit, String matchedPassage, double similarity) {}
 

@@ -8,9 +8,9 @@ public class SellingPointEmbeddingProperties {
     private boolean enabled = false;
     private String baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1";
     private String apiKey = "";
-    private String model = "text-embedding-v3";
+    private String model = "text-embedding-v4";
     private int dimensions = 256;
-    private double similarityThreshold = 0.60;
+    private double similarityThreshold = 0.45;
     private long timeoutMs = 1500;
     private int maxBatchSize = 10;
 
