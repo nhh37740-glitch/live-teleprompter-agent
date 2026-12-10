@@ -9,7 +9,18 @@ public record Product(
         String spec,
         Price price,
         List<String> ingredients,
-        List<String> benefits) {
+        List<String> benefits,
+        List<String> highlights) {
+
+    public Product(
+            SkuId skuId,
+            String name,
+            String spec,
+            Price price,
+            List<String> ingredients,
+            List<String> benefits) {
+        this(skuId, name, spec, price, ingredients, benefits, List.of());
+    }
 
     public Product {
         Objects.requireNonNull(skuId, "skuId must not be null");
@@ -26,6 +37,12 @@ public record Product(
         }
         ingredients = ingredients.stream().filter(item -> item != null && !item.isBlank()).toList();
         benefits = benefits.stream().filter(item -> item != null && !item.isBlank()).toList();
+        highlights =
+                highlights == null
+                        ? List.of()
+                        : highlights.stream()
+                                .filter(item -> item != null && !item.isBlank())
+                                .toList();
         if (benefits.isEmpty()) {
             throw new IllegalArgumentException("benefits must not be empty");
         }

@@ -266,12 +266,13 @@
                     <input id="elapsedSlider" type="range" min="0" max="90" step="1" value="0" class="w-full h-1.5 cursor-pointer" />
                 </div>
 
-                <!-- Product SKU Selector (Syncs Danmaku Pool & Chips Automatically!) -->
-                <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5 space-y-1.5">
+                <!-- Product SKU Selector (Loaded from Real Backend MySQL GET /api/live/products) -->
+                <div class="rounded-lg bg-zinc-950/90 border border-zinc-800/90 p-2.5 space-y-2">
                     <div class="flex items-center justify-between gap-2">
                         <label for="skuSelect" class="text-[11px] text-zinc-400 flex items-center gap-1.5">
                             <i data-lucide="package" class="w-3.5 h-3.5 text-indigo-400"></i>
-                            <span>当前讲解商品（切品自动切弹幕库）</span>
+                            <span>当前讲解商品</span>
+                            <span id="catalogCountBadge" class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">MySQL 加载中</span>
                         </label>
                         <span id="skuPriceTag" class="text-[11px] font-mono text-indigo-300">¥199.00 · 30ml</span>
                     </div>
@@ -284,6 +285,13 @@
                         <option value="12348">12348 · 玻色因紧致修护面霜（紧致/修护屏障）</option>
                         <option value="20001">20001 · 主动降噪蓝牙耳机（45dB降噪/蓝牙5.4）</option>
                     </select>
+                    <details class="rounded-md bg-zinc-900/70 border border-emerald-500/20 text-[11px]">
+                        <summary class="px-2.5 py-1.5 text-emerald-300/90 hover:text-emerald-200 cursor-pointer select-none flex items-center justify-between">
+                            <span>后端 MySQL 商品知识库（RAG 语义检索语料）</span>
+                            <span id="skuHighlightsCount" class="font-mono text-[10px] text-emerald-400/80">--</span>
+                        </summary>
+                        <ul id="skuHighlightsList" class="px-3 pb-2 pt-1 space-y-1 text-[11px] text-zinc-300 list-disc list-inside leading-relaxed"></ul>
+                    </details>
                 </div>
 
                 <!-- Simulated Traffic Metrics -->
@@ -919,6 +927,9 @@
                 elapsedSlider: document.getElementById('elapsedSlider'),
                 skuSelect: document.getElementById('skuSelect'),
                 skuPriceTag: document.getElementById('skuPriceTag'),
+                catalogCountBadge: document.getElementById('catalogCountBadge'),
+                skuHighlightsCount: document.getElementById('skuHighlightsCount'),
+                skuHighlightsList: document.getElementById('skuHighlightsList'),
                 onlineUsersVal: document.getElementById('onlineUsersVal'),
                 onlineUsersSlider: document.getElementById('onlineUsersSlider'),
                 clickDeltaVal: document.getElementById('clickDeltaVal'),
@@ -1270,6 +1281,7 @@
                 const prod = PRODUCTS[l.currentProductId] || PRODUCTS['12345'];
                 els.skuSelect.value = prod.skuId;
                 els.skuPriceTag.textContent = `${prod.price} · ${prod.spec}`;
+                renderSkuKnowledgePreview(prod);
 
                 els.onlineUsersVal.textContent = String(l.onlineUsers);
                 els.onlineUsersSlider.value = String(l.onlineUsers);
@@ -2048,6 +2060,136 @@
                 clearInterval(windowRefreshTimer);
             });
 
+            function categorizeSku(skuId) {
+                const s = String(skuId || '');
+                if (s.startsWith('1')) return '美妆护肤';
+                if (s.startsWith('2')) return '3C数码';
+                if (s.startsWith('3')) return '服饰鞋包';
+                if (s.startsWith('4')) return '食品饮料';
+                if (s.startsWith('5')) return '家居小家电';
+                return '精选商品';
+            }
+
+            function buildDynamicProductProfile(apiProd) {
+                const skuId = String(apiProd.skuId);
+                const priceNum = Number(apiProd.price);
+                const priceText = Number.isFinite(priceNum) ? `¥${priceNum.toFixed(2)}` : `¥${apiProd.price}`;
+                const benefits = Array.isArray(apiProd.benefits) ? apiProd.benefits : [];
+                const ingredients = Array.isArray(apiProd.ingredients) ? apiProd.ingredients : [];
+                const highlights = Array.isArray(apiProd.highlights) ? apiProd.highlights : [];
+                const mainBenefit = benefits[0] || '核心卖点';
+                const secondBenefit = benefits[1] || ingredients[0] || '使用体验';
+                const shortPrice = Number.isFinite(priceNum) ? Math.round(priceNum) : apiProd.price;
+
+                const q1 = `${apiProd.name}的${mainBenefit}效果真的好吗？`;
+                const q2 = `${secondBenefit}怎么样，日常使用方便吗？`;
+                const qPrice = `${shortPrice}元价格太贵了`;
+
+                const existing = PRODUCTS[skuId];
+                if (existing) {
+                    existing.name = apiProd.name;
+                    existing.spec = apiProd.spec;
+                    existing.price = priceText;
+                    existing.ingredients = ingredients;
+                    existing.benefits = benefits;
+                    existing.highlights = highlights;
+                    return existing;
+                }
+
+                return {
+                    skuId,
+                    name: apiProd.name,
+                    spec: apiProd.spec,
+                    price: priceText,
+                    ingredients,
+                    benefits,
+                    highlights,
+                    chips: [
+                        { text: q1, tag: '卖点', color: 'emerald' },
+                        { text: q2, tag: '语义', color: 'indigo' },
+                        { text: qPrice, tag: '异议', color: 'amber' },
+                        { text: '快上链接马上拍！', tag: '促单', color: 'rose' },
+                        { text: '新手小白好用吗？怎么保养清洗？', tag: 'RAG', color: 'zinc' },
+                        { text: '背景音乐叫什么名字？', tag: '闲聊', color: 'sky' }
+                    ],
+                    ambientPool: [
+                        q1, q2, `${apiProd.name}适合送礼或家用吗？`,
+                        `${ingredients[0] || '核心配置'}耐用吗？`, qPrice, '太贵了不划算，有优惠吗？',
+                        '快上链接马上拍！', '怎么买？一号链接在哪里', '已拍一单求快点发货！',
+                        '有质保和7天无理由吗？', '背景音乐叫什么名字？', '主播今天状态真好'
+                    ],
+                    timeline: [
+                        { atSec: 2, note: '开场进人', messages: [`晚上好主播！蹲${apiProd.name}好久了`, '先点关注蹲福利'], onlineUsers: 560, trend: 'UP', delta: 0.09, conv: 0.04 },
+                        { atSec: 12, note: '预热互动', messages: [`今天${apiProd.name}有现货吗？`, '期待讲解'], onlineUsers: 760, trend: 'UP', delta: 0.12, conv: 0.05 },
+                        { atSec: 26, note: '预热临近 85%', messages: [`快介绍${apiProd.name}吧！`], onlineUsers: 1020, trend: 'UP', delta: 0.15, conv: 0.07 },
+                        { atSec: 33, note: '讲解开始', clearWindow: true, messages: [q1, q2], onlineUsers: 1280, trend: 'UP', delta: 0.17, conv: 0.11 },
+                        { atSec: 39, note: '卖点追问升温', messages: [q1, '日常使用和清洗维护方便吗？'], onlineUsers: 1440, trend: 'UP', delta: 0.18, conv: 0.12 },
+                        { atSec: 45, note: '高频刷屏提问', messages: [q1, `${ingredients[0] || mainBenefit}真实体验怎么样？`], onlineUsers: 1580, trend: 'UP', delta: 0.19, conv: 0.13 },
+                        { atSec: 58, note: '价格异议出现', clearWindow: true, messages: [qPrice, '有没有直播间专属福利？'], onlineUsers: 1060, trend: 'DOWN', delta: 0.13, conv: 0.06 },
+                        { atSec: 65, note: '性价比吐槽', messages: [`${shortPrice}有点贵`, '太贵了不划算'], onlineUsers: 920, trend: 'DOWN', delta: 0.15, conv: 0.05 },
+                        { atSec: 79, note: '催单升温', clearWindow: true, messages: ['上链接', '怎么买？想直接入手'], onlineUsers: 1960, trend: 'UP', delta: 0.30, conv: 0.24 },
+                        { atSec: 87, note: '高意向刷屏促单', messages: ['快上链接马上拍！', '马上拍两份囤着'], onlineUsers: 2360, trend: 'UP', delta: 0.35, conv: 0.29 },
+                        { atSec: 104, note: '促单开抢', clearWindow: true, messages: ['已下单！求发新鲜现货', '还有库存吗？'], onlineUsers: 2180, trend: 'UP', delta: 0.24, conv: 0.26 },
+                        { atSec: 124, note: '发货与售后', messages: ['支持7天无理由吗？', '什么时候发货呀？'], onlineUsers: 1940, trend: 'UP', delta: 0.15, conv: 0.20 },
+                        { atSec: 144, note: '促单达 85% 切段线', messages: ['抢到了坐等收货！'], onlineUsers: 1580, trend: 'FLAT', delta: 0.0, conv: 0.14 },
+                        { atSec: 154, note: '收尾答疑', clearWindow: true, messages: [q2, '平时怎么收纳保养？'], onlineUsers: 1040, trend: 'FLAT', delta: 0.0, conv: 0.09 },
+                        { atSec: 170, note: '本场收尾', messages: ['背景音乐叫什么名字？', '主播辛苦啦明天见'], onlineUsers: 780, trend: 'DOWN', delta: 0.08, conv: 0.05 }
+                    ]
+                };
+            }
+
+            function renderSkuKnowledgePreview(prod) {
+                const highlights = Array.isArray(prod && prod.highlights) ? prod.highlights : [];
+                if (highlights.length === 0) {
+                    els.skuHighlightsCount.textContent = '0 条语料';
+                    els.skuHighlightsList.innerHTML = '<li class="text-zinc-500 list-none">等待后端 MySQL 加载商品卖点语料…</li>';
+                    return;
+                }
+                els.skuHighlightsCount.textContent = `${highlights.length} 条卖点语料`;
+                els.skuHighlightsList.innerHTML = highlights
+                    .map((item) => `<li>${escapeHtml(item)}</li>`)
+                    .join('');
+            }
+
+            async function loadBackendProductCatalog() {
+                try {
+                    const resp = await fetch('/api/live/products?limit=60');
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    const items = await resp.json();
+                    if (!Array.isArray(items) || items.length === 0) return;
+
+                    const groups = new Map();
+                    for (const item of items) {
+                        const profile = buildDynamicProductProfile(item);
+                        PRODUCTS[profile.skuId] = profile;
+                        const cat = categorizeSku(profile.skuId);
+                        if (!groups.has(cat)) groups.set(cat, []);
+                        groups.get(cat).push(profile);
+                    }
+
+                    const selectedSku = state.live.currentProductId;
+                    els.skuSelect.innerHTML = Array.from(groups.entries())
+                        .map(([cat, list]) => {
+                            const opts = list
+                                .map((p) => {
+                                    const brief = (p.benefits || []).slice(0, 2).join('/');
+                                    return `<option value="${escapeHtml(p.skuId)}">${escapeHtml(p.skuId)} · ${escapeHtml(p.name)}（${escapeHtml(p.price)}${brief ? ' · ' + escapeHtml(brief) : ''}）</option>`;
+                                })
+                                .join('');
+                            return `<optgroup label="${escapeHtml(cat)}（${list.length}款）">${opts}</optgroup>`;
+                        })
+                        .join('');
+
+                    if (PRODUCTS[selectedSku]) {
+                        els.skuSelect.value = selectedSku;
+                    }
+                    els.catalogCountBadge.textContent = `MySQL ${items.length} 款`;
+                    renderLiveStatePanel();
+                } catch (_err) {
+                    els.catalogCountBadge.textContent = '本地预设 4 款';
+                }
+            }
+
             // Initialize UI
             initNodeLatencyCards();
             renderQuickChips();
@@ -2057,6 +2199,7 @@
             if (window.lucide) {
                 window.lucide.createIcons();
             }
+            loadBackendProductCatalog();
             connectSse(false);
             pollMetrics();
             state.metricsTimer = setInterval(pollMetrics, 3000);

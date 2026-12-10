@@ -38,6 +38,25 @@ public class ProductRepository {
         return Optional.of(toDomain(entity));
     }
 
+    public List<Product> findCatalog(String query, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        var wrapper = Wrappers.<ProductEntity>lambdaQuery();
+        if (query != null && !query.isBlank()) {
+            String trimmed = query.trim();
+            wrapper.and(
+                    w ->
+                            w.like(ProductEntity::getName, trimmed)
+                                    .or()
+                                    .like(ProductEntity::getSkuId, trimmed)
+                                    .or()
+                                    .like(ProductEntity::getSpec, trimmed));
+        } else {
+            wrapper.notLike(ProductEntity::getName, "（");
+        }
+        wrapper.orderByAsc(ProductEntity::getId).last("LIMIT " + safeLimit);
+        return productMapper.selectList(wrapper).stream().map(this::toDomain).toList();
+    }
+
     private Product toDomain(ProductEntity entity) {
         return new Product(
                 new SkuId(entity.getSkuId()),
@@ -45,7 +64,8 @@ public class ProductRepository {
                 entity.getSpec(),
                 new Price(entity.getPrice()),
                 parseStringList(entity.getIngredients()),
-                parseStringList(entity.getBenefits()));
+                parseStringList(entity.getBenefits()),
+                parseStringList(entity.getHighlights()));
     }
 
     private List<String> parseStringList(String json) {

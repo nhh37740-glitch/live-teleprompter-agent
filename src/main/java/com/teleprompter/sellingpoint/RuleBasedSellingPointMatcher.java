@@ -5,8 +5,12 @@ import com.teleprompter.interaction.InteractionResult;
 import com.teleprompter.interaction.QuestionSignal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 
@@ -39,9 +43,25 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
                     Map.entry("伤头发", List.of("不伤发", "负离子", "恒温", "毛躁")));
 
     private final SellingPointProperties properties;
+    private final EmbeddingSemanticMatcher semanticMatcher;
 
     public RuleBasedSellingPointMatcher(SellingPointProperties properties) {
+        this(properties, (EmbeddingSemanticMatcher) null);
+    }
+
+    @Autowired
+    public RuleBasedSellingPointMatcher(
+            SellingPointProperties properties,
+            ObjectProvider<EmbeddingSemanticMatcher> semanticMatcherProvider) {
+        this(
+                properties,
+                semanticMatcherProvider == null ? null : semanticMatcherProvider.getIfAvailable());
+    }
+
+    RuleBasedSellingPointMatcher(
+            SellingPointProperties properties, EmbeddingSemanticMatcher semanticMatcher) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
+        this.semanticMatcher = semanticMatcher;
     }
 
     @Override
@@ -69,6 +89,38 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
                                 topic,
                                 feature,
                                 matchedBenefit,
+                                triggerReason,
+                                new MatchScore(score)));
+            }
+        }
+
+        if (semanticMatcher != null && semanticMatcher.isEnabled() && !candidates.isEmpty()) {
+            List<String> questionTexts = candidates.stream().map(c -> c.question().text()).toList();
+            Optional<EmbeddingSemanticMatcher.BatchSemanticHit> batchHitOpt =
+                    semanticMatcher.matchFirst(product, questionTexts);
+            if (batchHitOpt.isPresent()) {
+                EmbeddingSemanticMatcher.BatchSemanticHit batchHit = batchHitOpt.get();
+                CandidateQuestion candidate = candidates.get(batchHit.candidateIndex());
+                EmbeddingSemanticMatcher.SemanticHit hit = batchHit.hit();
+                int score =
+                        candidate.spam()
+                                ? properties.getSpamBaseScore()
+                                : properties.getNormalQuestionScore();
+                String feature = hit.matchedPassage() + "；" + buildFeatureSummary(product);
+                String topic = product.name() + "-" + hit.benefit();
+                String triggerReason =
+                        truncate(
+                                String.format(
+                                        Locale.ROOT,
+                                        "语义匹配商品卖点(相似度%.2f)：%s",
+                                        hit.similarity(),
+                                        candidate.question().text()),
+                                200);
+                return new MatchedSellingPoint(
+                        new SellingPoint(
+                                topic,
+                                feature,
+                                hit.benefit(),
                                 triggerReason,
                                 new MatchScore(score)));
             }

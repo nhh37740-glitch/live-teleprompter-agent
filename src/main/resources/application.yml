@@ -51,6 +51,15 @@ teleprompter:
     spam-base-score: 92
     normal-question-score: 78
     negative-price-score: 85
+    embedding:
+      enabled: ${TELEPROMPTER_EMBEDDING_ENABLED:false}
+      base-url: ${TELEPROMPTER_EMBEDDING_BASE_URL:${TELEPROMPTER_LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}}
+      api-key: ${TELEPROMPTER_EMBEDDING_API_KEY:${OPENROUTER_API_KEY:}}
+      model: ${TELEPROMPTER_EMBEDDING_MODEL:text-embedding-v3}
+      dimensions: 256
+      similarity-threshold: 0.60
+      timeout-ms: ${TELEPROMPTER_EMBEDDING_TIMEOUT_MS:1500}
+      max-batch-size: 10
   stage:
     switch-ratio-threshold: 0.85
     overtime-score: 90
