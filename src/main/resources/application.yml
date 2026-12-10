@@ -79,6 +79,12 @@ teleprompter:
       - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
       - nvidia/nemotron-3-ultra-550b-a55b:free
       - openrouter/free
+    temperature: ${TELEPROMPTER_LLM_TEMPERATURE:0.7}
     max-tokens: 512
     timeout-ms: ${TELEPROMPTER_LLM_TIMEOUT_MS:2500}
     reasoning-enabled: ${TELEPROMPTER_LLM_REASONING_ENABLED:false}
+    stage-guides:
+      WARM_UP: 开场预热：热情欢迎进场观众，活跃互动氛围并预告本场主推商品亮点与看点，先留人不硬催单
+      PRODUCT_PITCH: 产品讲解：围绕当前商品的真实成分、参数、使用体验与痛点细节讲透，打消疑问建立信任
+      CLOSING_SALE: 福利促单：结合规格价值、品质与售后保障回应顾虑，自然引导点击下方小黄车下单
+      WRAP_UP: 收尾答疑：耐心解答用法、物流与售后问题，总结本场重点并温和引导关注下次开播

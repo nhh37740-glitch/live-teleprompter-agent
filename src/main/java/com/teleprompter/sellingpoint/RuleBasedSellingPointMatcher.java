@@ -77,7 +77,9 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
                         candidate.spam()
                                 ? properties.getSpamBaseScore()
                                 : properties.getNormalQuestionScore();
-                String feature = buildFeatureSummary(product);
+                String feature =
+                        buildFeatureWithHighlights(
+                                product, candidate.question().text(), matchedBenefit);
                 String topic = product.name() + "-" + matchedBenefit;
                 String triggerReason =
                         truncate(
@@ -135,7 +137,7 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
                                 + "，"
                                 + product.price().amount()
                                 + "元，"
-                                + buildFeatureSummary(product)
+                                + buildFeatureWithHighlights(product, negative, "高性价比")
                                 + "）";
                 return new MatchedSellingPoint(
                         new SellingPoint(
@@ -224,6 +226,45 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
             return product.name() + "（" + product.spec() + "）";
         }
         return "核心成分与配置：" + String.join("、", product.ingredients());
+    }
+
+    private static String buildFeatureWithHighlights(
+            Product product, String questionText, String matchedBenefit) {
+        String base = buildFeatureSummary(product);
+        List<String> highlights = product.highlights();
+        if (highlights.isEmpty()) {
+            return base;
+        }
+        List<String> prioritized = new ArrayList<>();
+        for (String highlight : highlights) {
+            if (highlightMatchesContext(highlight, questionText, matchedBenefit)) {
+                prioritized.add(highlight);
+                if (prioritized.size() == 2) {
+                    break;
+                }
+            }
+        }
+        for (String highlight : highlights) {
+            if (prioritized.size() == 2) {
+                break;
+            }
+            if (!prioritized.contains(highlight)) {
+                prioritized.add(highlight);
+            }
+        }
+        return base + "；详细卖点：" + String.join("；", prioritized);
+    }
+
+    private static boolean highlightMatchesContext(
+            String highlight, String questionText, String matchedBenefit) {
+        if (matchedBenefit != null
+                && !matchedBenefit.isBlank()
+                && highlight.contains(matchedBenefit)) {
+            return true;
+        }
+        return questionText != null
+                && !questionText.isBlank()
+                && hasTwoCharOverlap(questionText, highlight);
     }
 
     private static boolean containsAny(String text, List<String> keywords) {
