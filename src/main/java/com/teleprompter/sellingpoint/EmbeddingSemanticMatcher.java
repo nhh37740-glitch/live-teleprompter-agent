@@ -28,8 +28,25 @@ public class EmbeddingSemanticMatcher {
     }
 
     public Optional<SemanticHit> match(Product product, String questionText) {
+        if (questionText == null || questionText.isBlank()) {
+            return Optional.empty();
+        }
+        return matchFirst(product, List.of(questionText)).map(BatchSemanticHit::hit);
+    }
+
+    public Optional<BatchSemanticHit> matchFirst(Product product, List<String> questionTexts) {
         Objects.requireNonNull(product, "product must not be null");
-        if (questionText == null || questionText.isBlank() || !isEnabled()) {
+        if (questionTexts == null || questionTexts.isEmpty() || !isEnabled()) {
+            return Optional.empty();
+        }
+        List<IndexedQuestion> validQuestions = new ArrayList<>();
+        for (int i = 0; i < questionTexts.size(); i++) {
+            String raw = questionTexts.get(i);
+            if (raw != null && !raw.isBlank()) {
+                validQuestions.add(new IndexedQuestion(i, raw.trim()));
+            }
+        }
+        if (validQuestions.isEmpty()) {
             return Optional.empty();
         }
         List<KnowledgePassage> passages = buildPassages(product);
@@ -37,8 +54,10 @@ public class EmbeddingSemanticMatcher {
             return Optional.empty();
         }
         try {
-            List<String> inputs = new ArrayList<>(passages.size() + 1);
-            inputs.add(questionText.trim());
+            List<String> inputs = new ArrayList<>(validQuestions.size() + passages.size());
+            for (IndexedQuestion q : validQuestions) {
+                inputs.add(q.text());
+            }
             for (KnowledgePassage passage : passages) {
                 inputs.add(passage.text());
             }
@@ -46,25 +65,35 @@ public class EmbeddingSemanticMatcher {
             if (vectors.size() != inputs.size()) {
                 return Optional.empty();
             }
-            double[] queryVector = vectors.getFirst();
-            double bestSimilarity = -1.0;
-            KnowledgePassage bestPassage = null;
-            for (int i = 0; i < passages.size(); i++) {
-                double similarity = cosineSimilarity(queryVector, vectors.get(i + 1));
-                if (similarity > bestSimilarity) {
-                    bestSimilarity = similarity;
-                    bestPassage = passages.get(i);
+            int passageOffset = validQuestions.size();
+            for (int qi = 0; qi < validQuestions.size(); qi++) {
+                IndexedQuestion question = validQuestions.get(qi);
+                double[] queryVector = vectors.get(qi);
+                double bestSimilarity = -1.0;
+                KnowledgePassage bestPassage = null;
+                for (int pi = 0; pi < passages.size(); pi++) {
+                    double similarity =
+                            cosineSimilarity(queryVector, vectors.get(passageOffset + pi));
+                    if (similarity > bestSimilarity) {
+                        bestSimilarity = similarity;
+                        bestPassage = passages.get(pi);
+                    }
                 }
-            }
-            if (bestPassage != null && bestSimilarity >= properties.getSimilarityThreshold()) {
-                log.info(
-                        "semantic_selling_point_hit skuId={} question={} similarity={} label={}",
-                        product.skuId().value(),
-                        questionText,
-                        String.format(java.util.Locale.ROOT, "%.4f", bestSimilarity),
-                        bestPassage.label());
-                return Optional.of(
-                        new SemanticHit(bestPassage.label(), bestPassage.text(), bestSimilarity));
+                if (bestPassage != null && bestSimilarity >= properties.getSimilarityThreshold()) {
+                    log.info(
+                            "semantic_selling_point_hit skuId={} question={} similarity={} label={}",
+                            product.skuId().value(),
+                            question.text(),
+                            String.format(java.util.Locale.ROOT, "%.4f", bestSimilarity),
+                            bestPassage.label());
+                    return Optional.of(
+                            new BatchSemanticHit(
+                                    question.originalIndex(),
+                                    new SemanticHit(
+                                            bestPassage.label(),
+                                            bestPassage.text(),
+                                            bestSimilarity)));
+                }
             }
             return Optional.empty();
         } catch (RuntimeException ex) {
@@ -134,7 +163,11 @@ public class EmbeddingSemanticMatcher {
         return dot / (Math.sqrt(normA) * Math.sqrt(normB));
     }
 
+    private record IndexedQuestion(int originalIndex, String text) {}
+
     private record KnowledgePassage(String label, String text) {}
 
     public record SemanticHit(String benefit, String matchedPassage, double similarity) {}
+
+    public record BatchSemanticHit(int candidateIndex, SemanticHit hit) {}
 }

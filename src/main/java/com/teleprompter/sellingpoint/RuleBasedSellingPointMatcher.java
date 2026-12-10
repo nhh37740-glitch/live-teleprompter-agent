@@ -94,34 +94,35 @@ public class RuleBasedSellingPointMatcher implements SellingPointMatcher {
             }
         }
 
-        if (semanticMatcher != null && semanticMatcher.isEnabled()) {
-            for (CandidateQuestion candidate : candidates) {
-                Optional<EmbeddingSemanticMatcher.SemanticHit> hitOpt =
-                        semanticMatcher.match(product, candidate.question().text());
-                if (hitOpt.isPresent()) {
-                    EmbeddingSemanticMatcher.SemanticHit hit = hitOpt.get();
-                    int score =
-                            candidate.spam()
-                                    ? properties.getSpamBaseScore()
-                                    : properties.getNormalQuestionScore();
-                    String feature = hit.matchedPassage() + "；" + buildFeatureSummary(product);
-                    String topic = product.name() + "-" + hit.benefit();
-                    String triggerReason =
-                            truncate(
-                                    String.format(
-                                            Locale.ROOT,
-                                            "语义匹配商品卖点(相似度%.2f)：%s",
-                                            hit.similarity(),
-                                            candidate.question().text()),
-                                    200);
-                    return new MatchedSellingPoint(
-                            new SellingPoint(
-                                    topic,
-                                    feature,
-                                    hit.benefit(),
-                                    triggerReason,
-                                    new MatchScore(score)));
-                }
+        if (semanticMatcher != null && semanticMatcher.isEnabled() && !candidates.isEmpty()) {
+            List<String> questionTexts = candidates.stream().map(c -> c.question().text()).toList();
+            Optional<EmbeddingSemanticMatcher.BatchSemanticHit> batchHitOpt =
+                    semanticMatcher.matchFirst(product, questionTexts);
+            if (batchHitOpt.isPresent()) {
+                EmbeddingSemanticMatcher.BatchSemanticHit batchHit = batchHitOpt.get();
+                CandidateQuestion candidate = candidates.get(batchHit.candidateIndex());
+                EmbeddingSemanticMatcher.SemanticHit hit = batchHit.hit();
+                int score =
+                        candidate.spam()
+                                ? properties.getSpamBaseScore()
+                                : properties.getNormalQuestionScore();
+                String feature = hit.matchedPassage() + "；" + buildFeatureSummary(product);
+                String topic = product.name() + "-" + hit.benefit();
+                String triggerReason =
+                        truncate(
+                                String.format(
+                                        Locale.ROOT,
+                                        "语义匹配商品卖点(相似度%.2f)：%s",
+                                        hit.similarity(),
+                                        candidate.question().text()),
+                                200);
+                return new MatchedSellingPoint(
+                        new SellingPoint(
+                                topic,
+                                feature,
+                                hit.benefit(),
+                                triggerReason,
+                                new MatchScore(score)));
             }
         }
 

@@ -176,4 +176,50 @@ class RuleBasedSellingPointMatcherTest {
         MatchedSellingPoint matched = assertInstanceOf(MatchedSellingPoint.class, match);
         assertEquals("高性价比", matched.point().benefit());
     }
+
+    @Test
+    void semanticFallbackShouldBatchMultipleCandidateQuestionsIntoSingleCall() {
+        AtomicInteger embedCalls = new AtomicInteger();
+        TextEmbeddingClient stubClient =
+                new TextEmbeddingClient() {
+                    @Override
+                    public boolean isReady() {
+                        return true;
+                    }
+
+                    @Override
+                    public List<double[]> embed(List<String> texts) {
+                        embedCalls.incrementAndGet();
+                        return texts.stream()
+                                .map(
+                                        t ->
+                                                t.contains("充电") || t.contains("续航")
+                                                        ? new double[] {0.99, 0.14}
+                                                        : new double[] {0.0, 1.0})
+                                .toList();
+                    }
+                };
+        SellingPointEmbeddingProperties embProps = new SellingPointEmbeddingProperties();
+        embProps.setEnabled(true);
+        embProps.setSimilarityThreshold(0.60);
+        EmbeddingSemanticMatcher semanticMatcher =
+                new EmbeddingSemanticMatcher(stubClient, embProps);
+        RuleBasedSellingPointMatcher matcher =
+                new RuleBasedSellingPointMatcher(new SellingPointProperties(), semanticMatcher);
+
+        InteractionResult interaction =
+                new InteractionResult(
+                        new QuestionSignal.Normal(
+                                List.of(
+                                        new HotQuestion("主播吃晚饭了吗？", 2),
+                                        new HotQuestion("充一次电能用多久？", 2),
+                                        new HotQuestion("发什么快递呀？", 1))),
+                        List.of(),
+                        false);
+
+        SellingPointMatch match = matcher.match(HEADPHONE, interaction);
+        MatchedSellingPoint matched = assertInstanceOf(MatchedSellingPoint.class, match);
+        assertEquals("单耳续航9小时", matched.point().benefit());
+        assertEquals(1, embedCalls.get());
+    }
 }
