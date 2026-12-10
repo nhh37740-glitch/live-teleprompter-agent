@@ -1433,10 +1433,13 @@
                 </form>
 
                 <div class="dispatch-bar">
-                    <label class="checkbox-label">
-                        <input id="autoDispatchToggle" type="checkbox" checked />
-                        <span>自动上报后端</span>
-                    </label>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <label class="checkbox-label">
+                            <input id="autoDispatchToggle" type="checkbox" checked />
+                            <span id="autoDispatchLabel">15s 攒窗上报</span>
+                        </label>
+                        <span id="batchCountdownBadge" class="tag">待机 · 15s 攒窗</span>
+                    </div>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="band-meta">seq <strong id="seqBadge">--</strong></span>
                         <button id="sendSnapshotBtn" type="button" class="btn btn-primary">立即上报</button>
@@ -1820,6 +1823,9 @@
                 sending: false,
                 pendingDispatch: null,
                 dispatchDebounceTimer: null,
+                batchWindowSeconds: 15,
+                batchWindowDueAt: 0,
+                batchWindowHint: '',
                 userEditedRawJson: false
             };
 
@@ -1861,6 +1867,8 @@
                 customDanmakuForm: document.getElementById('customDanmakuForm'),
                 customDanmakuInput: document.getElementById('customDanmakuInput'),
                 autoDispatchToggle: document.getElementById('autoDispatchToggle'),
+                autoDispatchLabel: document.getElementById('autoDispatchLabel'),
+                batchCountdownBadge: document.getElementById('batchCountdownBadge'),
                 seqBadge: document.getElementById('seqBadge'),
                 sendSnapshotBtn: document.getElementById('sendSnapshotBtn'),
                 snapshotEditor: document.getElementById('snapshotEditor'),
@@ -1977,14 +1985,62 @@
                 return state.danmakuWindow.length !== before;
             }
 
-            function scheduleSnapshotDispatch(hint, delayMs) {
+            function renderBatchCountdown() {
+                if (!els.batchCountdownBadge) return;
+                if (els.autoDispatchLabel) {
+                    els.autoDispatchLabel.textContent =
+                        state.batchWindowSeconds > 0 ? `${state.batchWindowSeconds}s 攒窗上报` : '自动上报后端';
+                }
+                if (!els.autoDispatchToggle.checked) {
+                    els.batchCountdownBadge.className = 'tag';
+                    els.batchCountdownBadge.textContent = '自动攒窗已暂停';
+                    return;
+                }
+                if (state.batchWindowDueAt > 0) {
+                    const remainSec = Math.max(0, Math.ceil((state.batchWindowDueAt - Date.now()) / 1000));
+                    els.batchCountdownBadge.className = 'tag tag-warn';
+                    els.batchCountdownBadge.textContent = `攒窗中 ${remainSec}s（暂不写 Kafka）`;
+                    return;
+                }
+                els.batchCountdownBadge.className = 'tag';
+                els.batchCountdownBadge.textContent =
+                    state.batchWindowSeconds > 0 ? `待机 · ${state.batchWindowSeconds}s 攒窗` : '实时直发';
+            }
+
+            function cancelBatchWindow() {
                 if (state.dispatchDebounceTimer) {
                     clearTimeout(state.dispatchDebounceTimer);
-                }
-                state.dispatchDebounceTimer = setTimeout(() => {
                     state.dispatchDebounceTimer = null;
-                    sendCurrentSnapshot(hint, true);
-                }, delayMs);
+                }
+                state.batchWindowDueAt = 0;
+                state.batchWindowHint = '';
+                renderBatchCountdown();
+            }
+
+            function flushLocalBatchWindow() {
+                const hint = state.batchWindowHint || `${state.batchWindowSeconds}s 攒窗合并上报`;
+                state.dispatchDebounceTimer = null;
+                state.batchWindowDueAt = 0;
+                state.batchWindowHint = '';
+                renderBatchCountdown();
+                sendCurrentSnapshot(hint, true, true);
+            }
+
+            function queueBatchWindowDispatch(hint) {
+                if (!els.autoDispatchToggle.checked) return;
+                state.batchWindowHint = hint || state.batchWindowHint || '攒窗合并上报';
+                if (state.batchWindowSeconds <= 0) {
+                    sendCurrentSnapshot(state.batchWindowHint, true, true);
+                    return;
+                }
+                if (state.batchWindowDueAt > 0) {
+                    renderBatchCountdown();
+                    return;
+                }
+                const delayMs = state.batchWindowSeconds * 1000;
+                state.batchWindowDueAt = Date.now() + delayMs;
+                state.dispatchDebounceTimer = setTimeout(flushLocalBatchWindow, delayMs);
+                renderBatchCountdown();
             }
 
             function addDanmaku(rawText, options) {
@@ -2004,7 +2060,7 @@
                 renderDanmakuFeed();
                 syncRawJsonFromState();
                 if (options && options.dispatchToBackend && els.autoDispatchToggle.checked) {
-                    scheduleSnapshotDispatch(options.hint || '已同步弹幕窗口', 180);
+                    queueBatchWindowDispatch(options.hint || '已累积入 30s 弹幕窗');
                 }
             }
 
@@ -2165,13 +2221,15 @@
                 els.snapshotEditor.value = JSON.stringify(buildCurrentSnapshotPayload(), null, 2);
             }
 
-            async function postSnapshotPayload(payload, toastHint, silent, isCustomJson) {
+            async function postSnapshotPayload(payload, toastHint, silent, isCustomJson, flush) {
+                const immediateFlush = Boolean(flush);
                 if (state.sending) {
                     state.pendingDispatch = {
                         payload: isCustomJson ? payload : null,
                         toastHint: toastHint || '同步最新状态',
                         silent: Boolean(silent),
-                        isCustomJson: Boolean(isCustomJson)
+                        isCustomJson: Boolean(isCustomJson),
+                        flush: immediateFlush
                     };
                     return;
                 }
@@ -2185,7 +2243,8 @@
                         els.roomIdInput.value = payload.roomId;
                         connectSse(false);
                     }
-                    const response = await fetch('/api/live/snapshots', {
+                    const endpoint = immediateFlush ? '/api/live/snapshots?flush=true' : '/api/live/snapshots';
+                    const response = await fetch(endpoint, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(payload)
@@ -2223,16 +2282,16 @@
                         state.pendingDispatch = null;
                         if (next.isCustomJson && next.payload) {
                             next.payload.seq = state.nextSeq;
-                            postSnapshotPayload(next.payload, next.toastHint, next.silent, true);
+                            postSnapshotPayload(next.payload, next.toastHint, next.silent, true, next.flush);
                         } else {
-                            sendCurrentSnapshot(next.toastHint, true);
+                            sendCurrentSnapshot(next.toastHint, true, next.flush);
                         }
                     }
                 }
             }
 
-            function sendCurrentSnapshot(toastHint, silent) {
-                return postSnapshotPayload(buildCurrentSnapshotPayload(), toastHint, silent, false);
+            function sendCurrentSnapshot(toastHint, silent, flush) {
+                return postSnapshotPayload(buildCurrentSnapshotPayload(), toastHint, silent, false, flush);
             }
 
             /* Render Hero Optical Teleprompter with Matched Selling Points */
@@ -2516,6 +2575,7 @@
                 els.roomIdInput.value = roomId;
 
                 if (roomChanged) {
+                    cancelBatchWindow();
                     state.nextSeq = allocateNextSeq(roomId, 1);
                     resetRoomPresentation();
                     syncRawJsonFromState(true);
@@ -2614,7 +2674,7 @@
                 renderDanmakuFeed();
 
                 if (shouldDispatch && els.autoDispatchToggle.checked) {
-                    sendCurrentSnapshot(dispatchNote, true);
+                    queueBatchWindowDispatch(dispatchNote);
                 }
                 if (nowSec >= TOTAL_LIVE_SECONDS) {
                     setDemoRunning(false);
@@ -2648,6 +2708,7 @@
 
             function resetSimulator() {
                 setDemoRunning(false);
+                cancelBatchWindow();
                 state.simTotalSec = 0;
                 state.lastEventSec = -1;
                 state.danmakuWindow = [];
@@ -2837,6 +2898,20 @@
                 }
             }
 
+            async function loadIngestionConfig() {
+                try {
+                    const resp = await fetch('/api/live/snapshots/config');
+                    if (!resp.ok) return;
+                    const data = await resp.json();
+                    if (data && typeof data.batchWindowSeconds === 'number' && data.batchWindowSeconds >= 0) {
+                        state.batchWindowSeconds = Math.floor(data.batchWindowSeconds);
+                    }
+                } catch (_ignored) {
+                    // Fallback to 15s default
+                }
+                renderBatchCountdown();
+            }
+
             /* Wire Event Listeners */
             els.toggleDemoBtn.addEventListener('click', () => setDemoRunning(!state.simRunning));
             els.resetSimBtn.addEventListener('click', resetSimulator);
@@ -2861,7 +2936,7 @@
                     els.totalClockText.textContent = formatMmSs(seg.startSec);
                     els.actStatusPill.textContent = `手动切至 ${seg.label}`;
                     renderLiveStatePanel();
-                    if (els.autoDispatchToggle.checked) scheduleSnapshotDispatch(`已切至 ${seg.label}`, 150);
+                    if (els.autoDispatchToggle.checked) queueBatchWindowDispatch(`已切至 ${seg.label}`);
                 });
             });
 
@@ -2873,6 +2948,7 @@
             els.skuSelect.addEventListener('change', () => {
                 const nextSku = els.skuSelect.value;
                 const prod = PRODUCTS[nextSku] || PRODUCTS['20001'];
+                cancelBatchWindow();
                 state.live.currentProductId = prod.skuId;
                 state.danmakuWindow = [];
                 renderQuickChips();
@@ -2881,7 +2957,7 @@
                 els.actStatusPill.textContent = `已切品 ${prod.name}`;
                 prod.ambientPool.slice(0, 2).forEach((msg) => addDanmaku(msg));
                 if (els.autoDispatchToggle.checked) {
-                    scheduleSnapshotDispatch(`已切换商品 ${prod.name}`, 150);
+                    queueBatchWindowDispatch(`已切换商品 ${prod.name}`);
                 }
             });
 
@@ -2891,7 +2967,7 @@
                     addDanmaku(prod.ambientPool[Math.floor(Math.random() * prod.ambientPool.length)]);
                 }
                 if (els.autoDispatchToggle.checked) {
-                    scheduleSnapshotDispatch(`已注入 3 条弹幕`, 150);
+                    queueBatchWindowDispatch(`已注入 3 条弹幕`);
                 }
             });
 
@@ -2921,10 +2997,18 @@
             });
 
             els.clearDanmakuBtn.addEventListener('click', () => {
+                cancelBatchWindow();
                 state.danmakuWindow = [];
                 renderDanmakuFeed();
                 syncRawJsonFromState();
-                if (els.autoDispatchToggle.checked) scheduleSnapshotDispatch('已清空弹幕窗', 150);
+            });
+
+            els.autoDispatchToggle.addEventListener('change', () => {
+                if (!els.autoDispatchToggle.checked) {
+                    cancelBatchWindow();
+                } else {
+                    renderBatchCountdown();
+                }
             });
 
             els.customDanmakuForm.addEventListener('submit', (event) => {
@@ -2935,7 +3019,10 @@
                 addDanmaku(text, { dispatchToBackend: true });
             });
 
-            els.sendSnapshotBtn.addEventListener('click', () => sendCurrentSnapshot());
+            els.sendSnapshotBtn.addEventListener('click', () => {
+                cancelBatchWindow();
+                sendCurrentSnapshot('已跳过攒窗立即上报', false, true);
+            });
             els.snapshotEditor.addEventListener('input', () => {
                 state.userEditedRawJson = true;
             });
@@ -2945,7 +3032,8 @@
             });
             els.sendRawJsonBtn.addEventListener('click', () => {
                 try {
-                    postSnapshotPayload(JSON.parse(els.snapshotEditor.value), '已发送自定义 JSON', false, true);
+                    cancelBatchWindow();
+                    postSnapshotPayload(JSON.parse(els.snapshotEditor.value), '已发送自定义 JSON', false, true, true);
                 } catch (err) {
                     showToast('JSON 格式错误', err.message, 'error');
                 }
@@ -2961,12 +3049,12 @@
             els.clearHistoryBtn.addEventListener('click', resetRoomPresentation);
 
             const windowRefreshTimer = setInterval(() => {
+                renderBatchCountdown();
                 if (!state.simRunning && state.danmakuWindow.length > 0) {
                     const expired = pruneDanmakuWindow();
                     renderDanmakuFeed();
                     if (expired) {
                         syncRawJsonFromState();
-                        if (els.autoDispatchToggle.checked) scheduleSnapshotDispatch('30s 窗口过期同步', 150);
                     }
                 }
             }, 1000);
@@ -2986,6 +3074,8 @@
             renderLiveStatePanel();
             renderDanmakuFeed();
             renderBackendInteraction(null);
+            renderBatchCountdown();
+            loadIngestionConfig();
             loadBackendProductCatalog();
             connectSse(false);
             pollMetrics();

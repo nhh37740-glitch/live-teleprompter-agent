@@ -22,6 +22,7 @@ import com.teleprompter.pipeline.LlmProperties;
 import com.teleprompter.pipeline.PipelineMetrics;
 import com.teleprompter.pipeline.PromptOutPayload;
 import com.teleprompter.pipeline.RedisKeys;
+import com.teleprompter.pipeline.SnapshotBatchWindowProperties;
 import com.teleprompter.pipeline.TeleprompterFeatureProperties;
 import com.teleprompter.promptgen.PromptGenProperties;
 import com.teleprompter.stage.LiveStage;
@@ -95,6 +96,7 @@ class LiveTeleprompterAcceptanceTest {
         registry.add("spring.kafka.listener.auto-startup", () -> "true");
         registry.add("spring.kafka.consumer.auto-offset-reset", () -> "earliest");
         registry.add("teleprompter.banned-words.preload-on-startup", () -> "true");
+        registry.add("teleprompter.ingestion.batch-window-seconds", () -> "0");
     }
 
     @LocalServerPort private int port;
@@ -108,6 +110,7 @@ class LiveTeleprompterAcceptanceTest {
     @Autowired private MeterRegistry meterRegistry;
     @Autowired private PromptGenProperties promptGenProperties;
     @Autowired private TeleprompterFeatureProperties featureProperties;
+    @Autowired private SnapshotBatchWindowProperties batchWindowProperties;
 
     @Test
     void e2e01_oilControlSerumSpamQuestionTriggersCompliantPromptAndPersistsHistory()
@@ -972,6 +975,115 @@ class LiveTeleprompterAcceptanceTest {
         assertTrue(
                 legacyUiResponse.getBody() != null
                         && legacyUiResponse.getBody().contains("体验新版 UI"));
+    }
+
+    @Test
+    void e2e23_ingestionBatchWindowCoalescesRapidSnapshotsAndSupportsImmediateFlush()
+            throws Exception {
+        int originalWindow = batchWindowProperties.getBatchWindowSeconds();
+        try {
+            batchWindowProperties.setBatchWindowSeconds(2);
+            ResponseEntity<String> configResp =
+                    restTemplate.getForEntity("/api/live/snapshots/config", String.class);
+            assertEquals(HttpStatus.OK, configResp.getStatusCode());
+            JsonNode configJson = objectMapper.readTree(configResp.getBody());
+            assertEquals(2, configJson.path("batchWindowSeconds").asInt());
+
+            String roomId = uniqueRoom("e2e23-batch");
+            try (SseTestClient sse = openStream(roomId)) {
+                postSnapshot(
+                        snapshot(
+                                roomId,
+                                1L,
+                                List.of("199元价格太贵了"),
+                                1100,
+                                "DOWN",
+                                0.12,
+                                0.05,
+                                LiveStage.PRODUCT_PITCH,
+                                80,
+                                300,
+                                "12345"));
+                postSnapshot(
+                        snapshot(
+                                roomId,
+                                2L,
+                                List.of("199元价格太贵了", "油皮能用吗？"),
+                                1120,
+                                "UP",
+                                0.10,
+                                0.08,
+                                LiveStage.PRODUCT_PITCH,
+                                82,
+                                300,
+                                "12345"));
+                LiveEventId third =
+                        postSnapshot(
+                                snapshot(
+                                        roomId,
+                                        3L,
+                                        List.of("199元价格太贵了", "油皮能用吗？", "保湿效果怎么样？"),
+                                        1150,
+                                        "UP",
+                                        0.12,
+                                        0.09,
+                                        LiveStage.PRODUCT_PITCH,
+                                        84,
+                                        300,
+                                        "12345"));
+
+                assertNull(
+                        sse.poll(Duration.ofMillis(900)),
+                        "Expected no early emission before the 2s batch window expires");
+
+                PromptOutPayload coalesced = sse.poll(SSE_RECEIVE_TIMEOUT);
+                assertNotNull(
+                        coalesced, "Expected 1 coalesced SSE prompt after batch window flush");
+                assertEquals(third.eventId(), coalesced.eventId());
+                List<String> matched = coalesced.matchedSellingPoints();
+                assertTrue(
+                        matched.containsAll(List.of("控油", "保湿", "高性价比")),
+                        "Expected coalesced prompt to cover all 3 selling points, got: " + matched);
+                assertNull(
+                        sse.poll(Duration.ofSeconds(3)),
+                        "Expected only 1 coalesced prompt rather than 3 separate prompts");
+                assertEquals(
+                        1L,
+                        promptHistoryMapper.selectCount(
+                                Wrappers.<PromptHistoryEntity>lambdaQuery()
+                                        .eq(PromptHistoryEntity::getRoomId, roomId)));
+            }
+
+            batchWindowProperties.setBatchWindowSeconds(15);
+            String flushRoom = uniqueRoom("e2e23-flush");
+            try (SseTestClient sse = openStream(flushRoom)) {
+                ResponseEntity<LiveEventId> flushResponse =
+                        restTemplate.postForEntity(
+                                "/api/live/snapshots?flush=true",
+                                snapshot(
+                                        flushRoom,
+                                        1L,
+                                        List.of("油皮能用吗？"),
+                                        1000,
+                                        "UP",
+                                        0.10,
+                                        0.08,
+                                        LiveStage.PRODUCT_PITCH,
+                                        90,
+                                        300,
+                                        "12345"),
+                                LiveEventId.class);
+                assertEquals(HttpStatus.ACCEPTED, flushResponse.getStatusCode());
+                LiveEventId flushBody = flushResponse.getBody();
+                assertNotNull(flushBody);
+                PromptOutPayload immediate = sse.poll(Duration.ofSeconds(6));
+                assertNotNull(
+                        immediate, "Expected flush=true to bypass the 15s ingestion batch window");
+                assertEquals(flushBody.eventId(), immediate.eventId());
+            }
+        } finally {
+            batchWindowProperties.setBatchWindowSeconds(originalWindow);
+        }
     }
 
     private SseTestClient openStream(String roomId) throws InterruptedException {

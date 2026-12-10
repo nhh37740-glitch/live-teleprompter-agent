@@ -8,19 +8,21 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/live/snapshots")
 public class LiveSnapshotController {
 
-    private final KafkaEventPublisher publisher;
+    private final SnapshotIngestionBatcher batcher;
 
-    public LiveSnapshotController(KafkaEventPublisher publisher) {
-        this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
+    public LiveSnapshotController(SnapshotIngestionBatcher batcher) {
+        this.batcher = Objects.requireNonNull(batcher, "batcher must not be null");
     }
 
     public record SnapshotRequest(
@@ -37,8 +39,15 @@ public class LiveSnapshotController {
             int plannedSeconds,
             String currentProductId) {}
 
+    @GetMapping("/config")
+    public Map<String, Integer> config() {
+        return Map.of("batchWindowSeconds", batcher.getBatchWindowSeconds());
+    }
+
     @PostMapping
-    public ResponseEntity<LiveEventId> ingest(@RequestBody SnapshotRequest request) {
+    public ResponseEntity<LiveEventId> ingest(
+            @RequestBody SnapshotRequest request,
+            @RequestParam(name = "flush", defaultValue = "false") boolean flush) {
         Objects.requireNonNull(request, "request must not be null");
         String resolvedEventId =
                 (request.eventId() == null || request.eventId().isBlank())
@@ -60,7 +69,7 @@ public class LiveSnapshotController {
         payload.toLiveStatus();
 
         EventEnvelope<SnapshotPayload> envelope = new EventEnvelope<>(eventId, payload);
-        publisher.publish(KafkaTopics.LIVE_SNAPSHOT_IN, envelope);
+        batcher.submit(envelope, flush);
         return ResponseEntity.accepted().body(eventId);
     }
 
