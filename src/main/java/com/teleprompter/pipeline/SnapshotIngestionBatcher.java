@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component;
 public class SnapshotIngestionBatcher {
 
     private static final Logger log = LoggerFactory.getLogger(SnapshotIngestionBatcher.class);
+    private static final int MAX_FLUSH_RETRIES = 3;
+    private static final long RETRY_DELAY_SECONDS = 2L;
 
     private final KafkaEventPublisher publisher;
     private final SnapshotBatchWindowProperties properties;
@@ -77,11 +79,11 @@ public class SnapshotIngestionBatcher {
                                         () -> flushScheduled(roomId, generation),
                                         windowSeconds,
                                         TimeUnit.SECONDS);
-                        return new PendingWindow(generation, envelope, future);
+                        return new PendingWindow(generation, envelope, future, 0);
                     }
                     if (envelope.eventId().seq() >= existing.latestEnvelope().eventId().seq()) {
                         return new PendingWindow(
-                                existing.generation(), envelope, existing.future());
+                                existing.generation(), envelope, existing.future(), 0);
                     }
                     return existing;
                 });
@@ -96,20 +98,21 @@ public class SnapshotIngestionBatcher {
     }
 
     private void flushScheduled(String roomId, long expectedGeneration) {
-        AtomicReference<EventEnvelope<SnapshotPayload>> toPublish = new AtomicReference<>();
+        AtomicReference<PendingWindow> claimed = new AtomicReference<>();
         pendingWindows.computeIfPresent(
                 roomId,
                 (key, existing) -> {
                     if (existing.generation() != expectedGeneration) {
                         return existing;
                     }
-                    toPublish.set(existing.latestEnvelope());
+                    claimed.set(existing);
                     return null;
                 });
-        EventEnvelope<SnapshotPayload> envelope = toPublish.get();
-        if (envelope == null) {
+        PendingWindow window = claimed.get();
+        if (window == null) {
             return;
         }
+        EventEnvelope<SnapshotPayload> envelope = window.latestEnvelope();
         try {
             publisher.publish(KafkaTopics.LIVE_SNAPSHOT_IN, envelope);
             log.info(
@@ -119,13 +122,60 @@ public class SnapshotIngestionBatcher {
                     envelope.eventId().seq(),
                     envelope.payload().messages().size());
         } catch (RuntimeException ex) {
-            log.warn(
-                    "Failed to flush buffered snapshot for roomId={}, eventId={}, seq={}: {}",
-                    envelope.eventId().roomId(),
-                    envelope.eventId().eventId(),
-                    envelope.eventId().seq(),
-                    ex.getMessage());
+            int nextAttempt = window.retryAttempt() + 1;
+            if (nextAttempt <= MAX_FLUSH_RETRIES && !scheduler.isShutdown()) {
+                requeueForRetry(roomId, envelope, nextAttempt, ex);
+            } else {
+                log.error(
+                        "Dropping snapshot after {} retries roomId={}, eventId={}, seq={}: {}",
+                        window.retryAttempt(),
+                        envelope.eventId().roomId(),
+                        envelope.eventId().eventId(),
+                        envelope.eventId().seq(),
+                        ex.getMessage());
+            }
         }
+    }
+
+    private void requeueForRetry(
+            String roomId,
+            EventEnvelope<SnapshotPayload> failedEnvelope,
+            int nextAttempt,
+            RuntimeException cause) {
+        pendingWindows.compute(
+                roomId,
+                (key, existing) -> {
+                    if (existing != null) {
+                        if (existing.latestEnvelope().eventId().seq()
+                                >= failedEnvelope.eventId().seq()) {
+                            return existing;
+                        }
+                        return new PendingWindow(
+                                existing.generation(),
+                                failedEnvelope,
+                                existing.future(),
+                                nextAttempt);
+                    }
+                    if (scheduler.isShutdown()) {
+                        return null;
+                    }
+                    long retryGeneration = generationCounter.incrementAndGet();
+                    ScheduledFuture<?> retryFuture =
+                            scheduler.schedule(
+                                    () -> flushScheduled(roomId, retryGeneration),
+                                    RETRY_DELAY_SECONDS * nextAttempt,
+                                    TimeUnit.SECONDS);
+                    return new PendingWindow(
+                            retryGeneration, failedEnvelope, retryFuture, nextAttempt);
+                });
+        log.warn(
+                "Retaining buffered snapshot for retry {}/{} roomId={}, eventId={}, seq={}: {}",
+                nextAttempt,
+                MAX_FLUSH_RETRIES,
+                failedEnvelope.eventId().roomId(),
+                failedEnvelope.eventId().eventId(),
+                failedEnvelope.eventId().seq(),
+                cause.getMessage());
     }
 
     @PreDestroy
@@ -140,5 +190,6 @@ public class SnapshotIngestionBatcher {
     private record PendingWindow(
             long generation,
             EventEnvelope<SnapshotPayload> latestEnvelope,
-            ScheduledFuture<?> future) {}
+            ScheduledFuture<?> future,
+            int retryAttempt) {}
 }
